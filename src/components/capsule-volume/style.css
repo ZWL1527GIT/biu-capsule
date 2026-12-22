@@ -1,0 +1,10 @@
+.capsule-volume { position: relative; flex: 0 0 32px; width: 32px; height: 30px; border-radius: 10px; overflow: hidden; background: #ffffff12; border: 1px solid #ffffff30; -webkit-app-region: no-drag; }
+.capsule-volume-water { position: absolute; inset: auto 0 0; height: var(--capsule-volume); background: #16a68499; transition: height .18s ease; pointer-events: none; }
+.capsule-volume-water::before { content: ""; position: absolute; width: 200%; height: 6px; top: -3px; left: -50%; border-radius: 50%; background: #63e6be80; animation: capsule-water 2.8s ease-in-out infinite alternate; }
+.capsule-volume-value { position: absolute; inset: 0; display: grid; place-items: center; font: 600 10px/1 system-ui; color: white; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.capsule-volume-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.capsule-volume:focus-within { outline: 2px solid #96ffe0; outline-offset: -2px; }
+.capsule-volume:has(input:disabled) { opacity: .45; }
+.capsule-volume-input:disabled { cursor: default; }
+@keyframes capsule-water { to { transform: translateX(12%) rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .capsule-volume-water { transition: none; } .capsule-volume-water::before { animation: none; } }

@@ -1,0 +1,33 @@
+export type FocusGeometry = 'aurora' | 'ripple' | 'glass' | 'orbit' | 'rays' | 'dunes' | 'stars';
+export interface FocusScene { id: string; name: string; geometry: FocusGeometry; colors: readonly [string, string, string]; }
+// Original CSS compositions: seven movement/geometry families, four distinct palettes each.
+export const FOCUS_SCENES: readonly FocusScene[] = [
+  { id:'aurora', name:'极光帷幕', geometry:'aurora', colors:['#073839','#3ce6ac','#7c4cdf'] },
+  { id:'violet-sky', name:'紫夜流云', geometry:'aurora', colors:['#160e35','#a056ef','#ed98bf'] },
+  { id:'jade-mist', name:'翡翠薄雾', geometry:'aurora', colors:['#032822','#22a78c','#c9e3a4'] },
+  { id:'dawn', name:'晨曦云幕', geometry:'aurora', colors:['#382034','#f18466','#f1c48b'] },
+  { id:'lagoon', name:'潟湖涟漪', geometry:'ripple', colors:['#06282c','#32babb','#82e3bd'] },
+  { id:'moon-pool', name:'月下水纹', geometry:'ripple', colors:['#08162e','#598ed0','#c8ddf2'] },
+  { id:'rose-water', name:'玫瑰水面', geometry:'ripple', colors:['#2f122b','#cd5990','#efb09c'] },
+  { id:'ink-pool', name:'墨青回波', geometry:'ripple', colors:['#071e24','#246973','#6bada0'] },
+  { id:'prism', name:'虹彩玻璃', geometry:'glass', colors:['#201132','#cf70e8','#64cbe0'] },
+  { id:'amber-glass', name:'琥珀折光', geometry:'glass', colors:['#291e0c','#d39b3e','#e8d8a1'] },
+  { id:'ice-glass', name:'冰晶棱镜', geometry:'glass', colors:['#0d2035','#719bdf','#9ae2e8'] },
+  { id:'emerald-glass', name:'绿宝石切面', geometry:'glass', colors:['#092a24','#36a578','#b0d374'] },
+  { id:'solar-orbit', name:'日冕轨道', geometry:'orbit', colors:['#2d160f','#e77c2b','#f3bc65'] },
+  { id:'blue-orbit', name:'深蓝星环', geometry:'orbit', colors:['#071b32','#367ada','#6fd6df'] },
+  { id:'violet-orbit', name:'紫晶星环', geometry:'orbit', colors:['#220c36','#8f52d5','#e6a0ee'] },
+  { id:'copper-orbit', name:'赤铜回旋', geometry:'orbit', colors:['#291919','#ad6353','#dab690'] },
+  { id:'sun-rays', name:'金色天光', geometry:'rays', colors:['#302516','#b99c4b','#f4df9f'] },
+  { id:'forest-rays', name:'林间光束', geometry:'rays', colors:['#09231c','#509876','#abc88b'] },
+  { id:'ocean-rays', name:'海底光束', geometry:'rays', colors:['#051c2d','#287caa','#81d4de'] },
+  { id:'neon-rays', name:'霓虹射线', geometry:'rays', colors:['#211131','#a451b8','#ef90b3'] },
+  { id:'sand-dunes', name:'暮色沙丘', geometry:'dunes', colors:['#32221b','#b97854','#e5b988'] },
+  { id:'snow-dunes', name:'极地雪丘', geometry:'dunes', colors:['#182737','#86a9b5','#d3e0db'] },
+  { id:'lavender-dunes', name:'薰衣草丘陵', geometry:'dunes', colors:['#211e38','#8a79b3','#cfb3d9'] },
+  { id:'moss-dunes', name:'青苔山谷', geometry:'dunes', colors:['#14291f','#62895b','#b4ba78'] },
+  { id:'deep-stars', name:'深空繁星', geometry:'stars', colors:['#060e24','#587bc0','#bdcdee'] },
+  { id:'rose-stars', name:'玫瑰星云', geometry:'stars', colors:['#210e25','#b95a9e','#f2b1c5'] },
+  { id:'teal-stars', name:'青蓝星海', geometry:'stars', colors:['#061e25','#36939d','#9cdbcf'] },
+  { id:'gold-stars', name:'暖金银河', geometry:'stars', colors:['#211a12','#aa8d50','#e9d6a9'] },
+];

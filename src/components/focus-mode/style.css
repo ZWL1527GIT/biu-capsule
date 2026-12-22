@@ -1,0 +1,40 @@
+.focus-mode { position: relative; isolation: isolate; min-height: 440px; height: 100%; width: 100%; overflow: hidden; background: var(--focus-base); color: #fff; display: flex; flex-direction: column; padding: 24px; box-sizing: border-box; }
+.focus-mode:fullscreen { height: 100vh; padding: clamp(24px, 4vw, 72px); }
+.focus-light, .focus-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.focus-light { overflow: hidden; background: radial-gradient(ellipse at 20% 20%, var(--focus-a), transparent 65%), var(--focus-base); }
+.focus-light i { position: absolute; display: block; width: 100%; height: 100%; opacity: .55; animation: focus-drift 22s ease-in-out infinite alternate; }
+.focus-light i:nth-child(2) { animation-delay: -8s; animation-duration: 29s; transform: rotate(120deg); opacity: .4; }
+.focus-light i:nth-child(3) { animation-delay: -17s; animation-duration: 37s; transform: rotate(240deg); opacity: .3; }
+.focus-light-aurora i { inset: -20%; width: 140%; height: 140%; background: repeating-linear-gradient(115deg, transparent 0 18%, var(--focus-b) 26%, transparent 35%); filter: blur(24px); border-radius: 45%; }
+.focus-light-ripple i { inset: -30%; width: 160%; height: 160%; background: repeating-radial-gradient(ellipse at 50% 50%, transparent 0 7%, var(--focus-b) 8%, transparent 10%); animation-name: focus-ripple; }
+.focus-light-glass i { inset: -30%; width: 160%; height: 160%; background: repeating-conic-gradient(from 30deg, transparent 0 25deg, var(--focus-b) 26deg 38deg, transparent 39deg 65deg); animation-name: focus-spin; }
+.focus-light-orbit i { inset: 10% 20%; width: 60%; height: 80%; border: 3px solid var(--focus-b); border-radius: 50%; box-shadow: 0 0 60px var(--focus-a), inset 0 0 45px var(--focus-a); animation-name: focus-orbit; }
+.focus-light-rays i { inset: -60% -10%; width: 120%; height: 220%; background: conic-gradient(from 140deg at 50% 0, transparent 0deg, var(--focus-b) 8deg, transparent 16deg, var(--focus-a) 24deg, transparent 34deg); animation-name: focus-sway; }
+.focus-light-dunes i { inset: 55% -25%; width: 150%; height: 95%; border-radius: 45% 65% 0 0; background: linear-gradient(170deg,var(--focus-b),var(--focus-a) 45%,var(--focus-base)); animation-name: focus-dune; }
+.focus-light-dunes i:nth-child(2) { top: 45%; left: -10%; }
+.focus-light-dunes i:nth-child(3) { top: 70%; left: -40%; }
+.focus-light-stars i { inset: -10%; width: 120%; height: 120%; background-image: radial-gradient(circle,var(--focus-b) 1px,transparent 2px),radial-gradient(circle,var(--focus-a) 2px,transparent 3px); background-size: 73px 83px,137px 151px; background-position: 0 0,31px 43px; animation-name: focus-stars; }
+.focus-shade { background: radial-gradient(ellipse, #0002, #0008), linear-gradient(#0005, transparent 30%, #0005); }
+.focus-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; }
+.focus-toolbar label { display: flex; gap: 8px; align-items: center; }
+.focus-toolbar button, .focus-toolbar select { color: #fff; background: #111b; border: 1px solid #fff5; border-radius: 8px; padding: 8px 12px; }
+.focus-toolbar button { cursor: pointer; }
+.focus-toolbar :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.focus-toolbar option { background: #171b24; color: #fff; }
+.focus-song { margin-top: 24px; text-align: center; flex-shrink: 0; }
+.focus-song h1 { font-size: clamp(16px,2vw,24px); font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.focus-song p { margin: 6px 0 0; opacity: .7; font-size: 13px; }
+.focus-lyrics { flex: 1; min-height: 160px; overflow: auto; display: flex; align-items: center; justify-content: center; font-size: clamp(28px,4vw,64px); text-align: center; padding: 24px 0; text-shadow: 0 2px 24px #0009; }
+.focus-lyrics > * { max-width: 100%; }
+.focus-empty { opacity: .7; font-weight: 300; }
+.focus-controls { display: flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 16px; }
+.focus-error { font-size: 13px; text-align: center; }
+.focus-mode[data-paused='true'] .focus-light i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .focus-light i { animation: none !important; } }
+@keyframes focus-drift { from { translate: -6% -4%; rotate: -8deg; } to { translate: 6% 4%; rotate: 8deg; } }
+@keyframes focus-ripple { from { scale: .85; } to { scale: 1.15; } }
+@keyframes focus-spin { from { rotate: 0deg; } to { rotate: 45deg; } }
+@keyframes focus-orbit { from { rotate: -35deg; scale: .8 1; } to { rotate: 35deg; scale: 1 .7; } }
+@keyframes focus-sway { from { rotate: -8deg; translate: -4% 0; } to { rotate: 8deg; translate: 4% 0; } }
+@keyframes focus-dune { from { translate: -4% 3%; rotate: -4deg; } to { translate: 4% -3%; rotate: 4deg; } }
+@keyframes focus-stars { from { translate: -2% -3%; opacity: .3; } to { translate: 2% 3%; opacity: .8; } }
