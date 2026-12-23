@@ -5,6 +5,10 @@ import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
+import { appSettingsStore } from "../store";
+import { verifyLocalDuplicates } from "./local-duplicates";
+import { findDuplicateCandidates } from "../../src/pages/local-music/duplicates";
+
 import { channel } from "./channel";
 
 const exts = new Set([".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".wma", ".aiff"]);
@@ -35,7 +39,15 @@ function isErrnoException(value: unknown): value is NodeJS.ErrnoException {
 }
 
 export function registerLocalMusicHandlers() {
-  ipcMain.handle(channel.localMusic.scan, async (_, dirs: string[]) => {
+  const snapshots = new Map<number, LocalMusicItem[]>();
+  const busy = new Set<number>();
+  ipcMain.handle(channel.localMusic.duplicates, async event => {
+    const id=event.sender.id; if(busy.has(id)) throw new Error("正在查重"); busy.add(id);
+    try { const items=snapshots.get(id) ?? []; const candidates=findDuplicateCandidates(items);
+      return await verifyLocalDuplicates(items.filter(i=>candidates.has(i.id)), appSettingsStore.get("localMusicDirs") ?? []);
+    } finally {busy.delete(id);}
+  });
+  ipcMain.handle(channel.localMusic.scan, async (event, dirs: string[]) => {
     const result: LocalMusicItem[] = [];
     if (!Array.isArray(dirs) || !dirs.length) return result;
     try {

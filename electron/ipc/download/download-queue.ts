@@ -7,12 +7,13 @@ import PQueue from "p-queue";
 import type { FullMediaDownloadTask } from "./types";
 
 import { channel } from "../channel";
-import { mediaDownloadsStore } from "./../../store";
+import { appSettingsStore, mediaDownloadsStore } from "./../../store";
 import { DownloadCore } from "./download-core";
 import { getVideoPages } from "./utils";
 
 export class DownloadQueue {
   private queue: PQueue;
+  private resuming = new Set<string>();
   private taskMap: Map<string, DownloadCore>;
   private controllerMap: Map<string, AbortController>;
   private getMainWindow: () => BrowserWindow | null;
@@ -62,6 +63,7 @@ export class DownloadQueue {
     const taskData: FullMediaDownloadTask = {
       id,
       outputFileType: mediaInfo.outputFileType,
+      audioFormat: mediaInfo.outputFileType === "audio" && (mediaInfo.audioFormat ?? appSettingsStore.get("appSettings.downloadAudioFormat")) === "mp3" ? "mp3" : "source",
       title: mediaInfo.title,
       cover: mediaInfo.cover,
       bvid: mediaInfo.bvid,
@@ -94,6 +96,7 @@ export class DownloadQueue {
           pages.forEach(page =>
             this.addTask({
               outputFileType: core.outputFileType,
+              audioFormat: core.audioFormat,
               bvid: core.bvid,
               cid: page.cid,
               title: page.title,
@@ -109,22 +112,23 @@ export class DownloadQueue {
   }
 
   private queueTask(core: DownloadCore) {
-    this.queue.add(
-      async () => {
-        await this.getVideoPages(core);
-
-        core.removeAllListeners("update");
-        core.on("update", updateData => {
-          this.pendingUpdates.set(core.id!, updateData);
-          this.flushUpdates();
-        });
-
-        await core.start();
-      },
-      {
-        signal: core.abortSignal,
-      },
-    );
+    const signal = core.abortSignal;
+    void this.queue.add(async () => {
+      await this.getVideoPages(core);
+      if (signal?.aborted || this.taskMap.get(core.id) !== core) return;
+      core.removeAllListeners("update");
+      core.on("update", updateData => {
+        this.pendingUpdates.set(core.id, updateData);
+        this.flushUpdates();
+      });
+      await core.start();
+    }, { signal }).catch(error => {
+      if (signal?.aborted || this.taskMap.get(core.id) !== core) return;
+      core.status = "failed";
+      core.error = error instanceof Error ? error.message : String(error);
+      this.pendingUpdates.delete(core.id);
+      this.broadcast({ type: "full" });
+    });
   }
 
   public pauseTask(id: string) {
@@ -142,57 +146,72 @@ export class DownloadQueue {
   // 恢复下载任务
   public resumeTask(id: string) {
     const core = this.taskMap.get(id);
-    if (core) {
-      const newController = new AbortController();
-      core.abortSignal = newController.signal;
-      this.controllerMap.set(id, newController);
-
-      this.queue.add(
-        async () => {
-          await this.getVideoPages(core);
-
-          // 重新绑定监听器，防止丢失或重复
-          core.removeAllListeners("update");
-          core.on("update", (updateData: any) => {
-            this.pendingUpdates.set(core.id!, updateData);
-            this.flushUpdates();
-          });
-
-          await core.resume();
-        },
-        {
-          signal: core.abortSignal,
-        },
-      );
-    }
+    if (!core || !["downloadPaused", "mergePaused", "convertPaused"].includes(core.status) || this.resuming.has(id)) return;
+    this.resuming.add(id);
+    const controller = new AbortController();
+    core.abortSignal = controller.signal;
+    this.controllerMap.set(id, controller);
+    void this.queue.add(async () => {
+      await this.getVideoPages(core);
+      if (controller.signal.aborted || this.taskMap.get(id) !== core) return;
+      core.removeAllListeners("update");
+      core.on("update", updateData => {
+        this.pendingUpdates.set(id, updateData);
+        this.flushUpdates();
+      });
+      await core.resume();
+    }, { signal: controller.signal }).catch(error => {
+      if (controller.signal.aborted || this.taskMap.get(id) !== core) return;
+      core.status = "failed";
+      core.error = error instanceof Error ? error.message : String(error);
+      this.pendingUpdates.delete(id);
+      this.broadcast({ type: "full" });
+    }).finally(() => this.resuming.delete(id));
   }
 
-  public retryTask(id: string) {
-    const controller = this.controllerMap.get(id);
-    if (controller) {
-      controller.abort();
-      this.controllerMap.delete(id);
-    }
-
-    const core = this.taskMap.get(id);
-    if (core) {
+  public retryTasks(ids: string[], audioFormat?: AudioDownloadFormat): MediaDownloadRetryResult {
+    const result = { queued: 0, skipped: 0, failed: 0 };
+    const seen = new Set<string>();
+    for (const id of ids) {
+      const core = this.taskMap.get(id);
+      if (seen.has(id) || !core || core.status !== "failed") {
+        result.skipped++;
+        continue;
+      }
+      if (audioFormat && core.outputFileType !== "audio") { result.skipped++; continue; }
+      if (audioFormat && [...this.taskMap.values()].some(other => other.id !== id &&
+        other.outputFileType === "audio" && other.audioFormat === audioFormat &&
+        ((core.sid && core.sid === other.sid) || (core.bvid && core.cid && core.bvid === other.bvid && core.cid === other.cid)) &&
+        other.status !== "failed")) { result.skipped++; continue; }
+      seen.add(id);
+      if (audioFormat) core.audioFormat = audioFormat;
+      this.pendingUpdates.delete(id);
+      this.controllerMap.get(id)?.abort();
+      const controller = new AbortController();
       core.status = "waiting";
       core.error = undefined;
-      core.downloadProgress = 0;
-      core.mergeProgress = 0;
       core.convertProgress = 0;
-      const newController = new AbortController();
-      core.abortSignal = newController.signal;
-      this.controllerMap.set(id, newController);
-      this.queueTask(core);
-      this.broadcast({ type: "full" });
+      core.abortSignal = controller.signal;
+      this.controllerMap.set(id, controller);
+      try {
+        this.queueTask(core);
+        result.queued++;
+      } catch {
+        core.status = "failed";
+        core.error = "无法加入重试队列";
+        this.controllerMap.delete(id);
+        result.failed++;
+      }
     }
+    if (result.queued || result.failed) this.broadcast({ type: "full" });
+    return result;
   }
 
   public getTaskList(): MediaDownloadTask[] {
     return Array.from(this.taskMap.values()).map(core => ({
       id: core.id,
       outputFileType: core.outputFileType,
+              audioFormat: core.audioFormat,
       title: core.title!,
       bvid: core.bvid,
       cid: core.cid,
@@ -232,6 +251,7 @@ export class DownloadQueue {
       tasksObject[`downloads.${id}`] = {
         id: core.id,
         outputFileType: core.outputFileType,
+              audioFormat: core.audioFormat,
         title: core.title,
         cover: core.cover,
         createdTime: core.createdTime,

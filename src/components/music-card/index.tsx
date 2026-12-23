@@ -19,10 +19,11 @@ export interface MusicCardProps {
   menus: ContextMenuItem[];
   onMenuAction: (key: string) => void;
   onPress?: () => void;
+  coverPlayLabel?: string;
 }
 
 const MusicCard = memo(
-  ({ title, cover, playCount, duration, ownerName, ownerMid, time, menus, onMenuAction, onPress }: MusicCardProps) => {
+  ({ title, cover, playCount, duration, ownerName, ownerMid, time, menus, onMenuAction, onPress, coverPlayLabel }: MusicCardProps) => {
     const durationText = useMemo(() => {
       if (typeof duration === "number") return formatDuration(duration);
       if (typeof duration === "string") return duration;
@@ -30,7 +31,7 @@ const MusicCard = memo(
     }, [duration]);
 
     return (
-      <div onClick={onPress} className="rounded-medium flex h-full w-full cursor-pointer flex-col">
+      <div onClick={coverPlayLabel ? undefined : onPress} className="rounded-medium flex h-full w-full cursor-pointer flex-col">
         <ContextMenu items={menus} onAction={onMenuAction} className="grow">
           <div className="group flex h-full grow flex-col">
             <div className="rounded-medium relative overflow-hidden">
@@ -46,7 +47,13 @@ const MusicCard = memo(
                   {durationText && <span className="tabular-nums">{durationText}</span>}
                 </div>
               ) : null}
-              {typeof onPress === "function" && (
+              {coverPlayLabel && onPress ? (
+                <button type="button" data-recommend-cover-play aria-label={coverPlayLabel} title={coverPlayLabel}
+                  className="absolute inset-0 z-40 flex items-center justify-center bg-black/35 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  onClick={event => { if (event.detail <= 1) onPress(); }}>
+                  <RiPlayFill size={26} className="text-white" aria-hidden="true" />
+                </button>
+              ) : typeof onPress === "function" && (
                 <div className="pointer-events-none absolute right-2 bottom-8 z-40 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100">
                   <div className="bg-primary rounded-full shadow-2xl">
                     <div className="flex h-10 w-10 items-center justify-center">
@@ -56,7 +63,10 @@ const MusicCard = memo(
                 </div>
               )}
             </div>
-            <div className="mt-2 line-clamp-2 w-full overflow-hidden wrap-break-word text-ellipsis">{title}</div>
+            {coverPlayLabel && onPress ? (
+              <button type="button" className="mt-2 line-clamp-2 w-full text-left hover:underline" data-recommend-title-play
+                onClick={event => { if (event.detail <= 1) onPress(); }}>{title}</button>
+            ) : <div className="mt-2 line-clamp-2 w-full overflow-hidden wrap-break-word text-ellipsis">{title}</div>}
           </div>
         </ContextMenu>
         {ownerName && (

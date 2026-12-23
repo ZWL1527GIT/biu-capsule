@@ -1,0 +1,27 @@
+
+    const audioPCM=Buffer.alloc(44+8000*2*45);
+    audioPCM.write("RIFF",0);audioPCM.writeUInt32LE(audioPCM.length-8,4);audioPCM.write("WAVEfmt ",8);
+    audioPCM.writeUInt32LE(16,16);audioPCM.writeUInt16LE(1,20);audioPCM.writeUInt16LE(1,22);
+    audioPCM.writeUInt32LE(8000,24);audioPCM.writeUInt32LE(16000,28);audioPCM.writeUInt16LE(2,32);
+    audioPCM.writeUInt16LE(16,34);audioPCM.write("data",36);audioPCM.writeUInt32LE(audioPCM.length-44,40);
+    session.defaultSession.protocol.handle("https", request => {
+      const url=new URL(request.url);
+      const headers={"access-control-allow-origin":"null","access-control-allow-credentials":"true","access-control-allow-headers":"*"};
+      if(url.hostname==="api.bilibili.com" && url.pathname==="/biu-v17-cover.svg")
+        return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#183f68"/><circle cx="32" cy="16" r="12" fill="#94ceee"/><path d="m0 42 48-14v20H0z" fill="#ef9165"/></svg>',{headers:{...headers,"content-type":"image/svg+xml"}});
+      if(url.hostname==="api.bilibili.com" && url.pathname==="/biu-offline-smoke.wav"){
+        const range=/bytes=(\d+)-(\d*)/.exec(request.headers.get("range")||"");
+        const start=range?Number(range[1]):0;
+        const end=range?.[2]?Math.min(Number(range[2]),audioPCM.length-1):audioPCM.length-1;
+        return new Response(audioPCM.subarray(start,end+1),{status:range?206:200,headers:{...headers,
+          "content-type":"audio/wav","accept-ranges":"bytes","content-length":String(end-start+1),
+          ...(range?{"content-range":`bytes ${start}-${end}/${audioPCM.length}`}:{})
+        }});
+      }
+      if(request.method==="OPTIONS") return new Response(null,{headers});
+      if(url.hostname==="api.bilibili.com" && url.pathname==="/x/web-interface/nav")
+        return Response.json({code:0,data:{isLogin:false,wbi_img:{img_url:"https://fixture.invalid/11111111111111111111111111111111.png",sub_url:"https://fixture.invalid/22222222222222222222222222222222.png"}}},{headers});
+      if(url.hostname==="api.bilibili.com" && url.pathname==="/x/web-interface/wbi/search/type" && url.searchParams.get("keyword")==="Biu queue fixture")
+        return Response.json({code:0,data:{numResults:1,result:[{aid:12345,bvid:"BVQueueFixture",title:"Biu Queue Fixture Result",author:"Fixture",pic:"https://fixture.invalid/cover.png",mid:1,duration:"4:00",play:1,pubdate:1700000000}]}},{headers});
+      return Response.json({code:-404,message:"offline smoke fixture only"},{headers});
+    });

@@ -19,6 +19,7 @@ interface AppSettings {
   backgroundColor: string;
   borderRadius: number;
   downloadPath?: string;
+  downloadAudioFormat?: AudioDownloadFormat;
   closeWindowOption: "hide" | "exit";
   autoStart: boolean;
   audioQuality: AudioQuality;

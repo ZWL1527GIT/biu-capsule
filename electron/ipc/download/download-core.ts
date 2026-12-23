@@ -12,10 +12,12 @@ import type { FullMediaDownloadTask, MediaDownloadChunk } from "./types";
 
 import { UserAgent } from "../../network/user-agent";
 import { appSettingsStore } from "../../store";
+import { fixFfmpegPath } from "../../utils";
 import { sanitizeFilename } from "../../utils";
 import { getAudioWebStreamUrl } from "../api/audio-stream-url";
 import { getDashurl } from "../api/dash-url";
-import { convert } from "./ffmpeg-processor";
+import { convert, ensureAudioEncoder } from "./ffmpeg-processor";
+import { discardMergedStreams, mergedPaths, readMergedCheckpoint, saveMergedCheckpoint } from "./merged-checkpoint";
 import { ensureDir, getStreamAudioBandwidth, isUrlValid, removeDirOrFile, sortAudio } from "./utils";
 
 const ChunkSize = 10 * 1024 * 1024; // 10MB
@@ -30,6 +32,7 @@ export class DownloadCore extends EventEmitter {
   public cid?: string | number;
   public sid?: string | number;
   public outputFileType: MediaDownloadOutputFileType = "audio";
+  public audioFormat: AudioDownloadFormat = "source";
   public audioUrl?: string;
   public audioCodecs?: string;
   public audioBandwidth?: number;
@@ -68,7 +71,27 @@ export class DownloadCore extends EventEmitter {
 
   public async start(): Promise<void> {
     try {
+      if (this.outputFileType === "audio") await ensureAudioEncoder(this.audioFormat);
+      if (this.abortSignal?.aborted) return;
+      // Both outputs need FFmpeg for final processing. Fail before resolving streams or downloading chunks.
+      if (!fixFfmpegPath()) throw new Error("找不到 FFmpeg，未开始下载。请在设置 → 常规设置中指定 FFmpeg 后重试。");
       // 获取下载链接
+      const reusable = readMergedCheckpoint(TempRootDir, this);
+      if (reusable) {
+        this.tempDir = reusable.dir;
+        this.audioTempPath = this.audioTotalBytes ? reusable.audio : undefined;
+        this.videoTempPath = this.videoTotalBytes ? reusable.video : undefined;
+        this.downloadProgress = this.mergeProgress = 100;
+        await this.convertTempFileByFFmpeg();
+        if (this.abortSignal?.aborted) return;
+        this.status = "completed";
+        this.emitUpdate();
+        return;
+      }
+      // Normal retries may resume chunks but must not trust unverified merged streams.
+      discardMergedStreams(TempRootDir, this);
+      this.audioTempPath = this.videoTempPath = undefined;
+      this.downloadProgress = this.mergeProgress = this.convertProgress = 0;
       this.status = "downloading";
       this.emitUpdate();
       if (
@@ -140,6 +163,7 @@ export class DownloadCore extends EventEmitter {
 
   public pause(): void {
     switch (this.status) {
+      case "waiting":
       case "downloading":
         this.status = "downloadPaused";
         this.chunkQueue?.clear();
@@ -280,18 +304,20 @@ export class DownloadCore extends EventEmitter {
       this.fileName = `${sanitizedTitle}${this.getVideoExt()}`;
     }
     await ensureDir(this.saveDir);
-    this.savePath = path.join(this.saveDir, this.fileName);
+    const outputPath = path.join(this.saveDir, this.fileName);
     const finalSavePath = await convert({
       outputFileType: this.outputFileType!,
+      audioFormat: this.audioFormat,
       audioTempPath: this.audioTempPath,
       videoTempPath: this.videoTempPath,
-      outputPath: this.savePath,
+      outputPath,
       onProgress: (percent: number) => {
         this.convertProgress = percent;
         this.emitUpdate();
       },
       signal: this.abortSignal,
     });
+    this.convertProgress = 100;
     this.savePath = finalSavePath;
     this.fileName = path.basename(finalSavePath);
     this.emitUpdate();
@@ -303,7 +329,10 @@ export class DownloadCore extends EventEmitter {
   }
 
   private async deleteTempFiles() {
-    await removeDirOrFile(this.tempDir!);
+    const scoped = mergedPaths(TempRootDir, this);
+    if (scoped && this.tempDir === scoped.dir && fs.lstatSync(TempRootDir, { throwIfNoEntry: false })?.isDirectory()) {
+      await removeDirOrFile(scoped.dir);
+    }
   }
 
   private async getContentLength(url: string) {
@@ -351,6 +380,7 @@ export class DownloadCore extends EventEmitter {
    * 根据音频编码选择合适的文件扩展名
    */
   private getAudioExt() {
+    if (this.audioFormat === "mp3") return ".mp3";
     if (this.audioCodecs?.toLowerCase().includes("flac")) {
       return ".flac";
     }
@@ -529,6 +559,11 @@ export class DownloadCore extends EventEmitter {
     this.emitUpdate();
     await this.mergeChunkByFileType("audio", this.audioTempPath!);
     await this.mergeChunkByFileType("video", this.videoTempPath!);
+    if (this.abortSignal?.aborted) return;
+    if (this.chunks.length && this.chunks.every(chunk => chunk.done)) {
+      try { saveMergedCheckpoint(TempRootDir, this); }
+      catch (error) { log.warn("Could not save merged download checkpoint", error); }
+    }
     await this.deleteChunkFiles();
     this.chunks = [];
   }

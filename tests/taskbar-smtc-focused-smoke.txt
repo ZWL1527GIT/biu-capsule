@@ -1,0 +1,48 @@
+    if(process.env.BIU_SMTC_FIXTURE_EXECUTABLE) {
+      const pick=(hash)=>until(()=>windows().find(w=>w.webContents.getURL().endsWith('#'+hash)),hash);
+      await execute(main,()=>{window.location.hash='/settings';});
+      await until(()=>execute(main,()=>{
+        const tab=[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent==='歌词胶囊');
+        if(!tab)return false;tab.click();return true;
+      }), 'top-level settings tab');
+      const inlineToggle=()=>execute(main,()=>{
+        const button=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('任务栏内歌词') && b.getAttribute('aria-pressed')!==null);
+        if(!button)return false;button.click();return true;
+      });
+      phase = "real independent Windows SMTC session";
+      const {spawn}=await import('node:child_process');
+      const fixture=spawn(process.env.BIU_SMTC_FIXTURE_EXECUTABLE,JSON.parse(process.env.BIU_SMTC_FIXTURE_ARGS||"[]"),
+        {windowsHide:true,stdio:['ignore','ignore','ignore']});
+      const toggleReader=()=>execute(main,()=>{
+        const cb=[...document.querySelectorAll('input[type="checkbox"]')].find(el=>el.parentElement.textContent.includes("识别外部播放器"));
+        if(!cb)return false;cb.click();return true;
+      });
+      try {
+        assert.equal(await execute(main,async()=> (await window.electron.taskbarSource()).state),'off');
+        await until(toggleReader,'explicit user-style opt in');
+        const expectedTitle=process.env.BIU_SMTC_FIXTURE_TITLE;
+        const session=await until(()=>execute(main,async title=>(await window.electron.taskbarSource()).sessions.find(s=>s.title===title),expectedTitle),'real publisher seen by Biu',24000);
+        assert.ok(session.artist && session.status==='playing',JSON.stringify(session));
+        assert.equal(await execute(main,async()=> (await window.electron.taskbarSource()).selected),'');
+        await until(()=>execute(main,source=>{
+          const el=document.querySelector('select[aria-label="任务栏播放器来源"]');
+          if(![...el.options].some(o=>o.value===source))return false;
+          el.value=source;el.dispatchEvent(new Event('change',{bubbles:true}));return true;
+        },session.sourceId),'rendered HTML source chooser');
+        await until(inlineToggle,'open inline mode for external fixture');
+        const nativeInline=await until(()=>windows().find(w=>w.webContents.getURL().includes('inline=1')),'inline recognises opt-in');
+        await until(()=>execute(nativeInline,([title,artist])=>{
+          const el=document.querySelector('.taskbar-inline-external');
+          return !!el && el.dataset.playback==='playing' && el.textContent.includes(title) && el.textContent.includes(artist)
+            && el.querySelector('.taskbar-inline-source').textContent.includes("播放中");
+        },[session.title,session.artist]),'taskbar shows actual external track metadata');
+        fixture.kill();
+        await until(()=>execute(nativeInline,()=>!document.querySelector('.taskbar-inline-external') && !!document.querySelector('.taskbar-inline-lyric')),'disappearing real session safely falls back to Biu',12000);
+        await until(toggleReader,'disable reader');
+        await until(()=>execute(main,async()=>(await window.electron.taskbarSource()).state==='off'),'reader stopped and state cleared');
+        await until(inlineToggle,'close inline after external verification');
+        await until(()=>nativeInline.isDestroyed(),'isolated inline closed');
+        steps.push('Explicit opt-in selects a real independent Windows SMTC playing session; lyric strip shows title artist state/source and returns to Biu after exit');
+      } finally { if(!fixture.killed)fixture.kill(); }
+      return {passed:true,steps,version:process.versions.electron,profile:app.getPath("userData")};
+    }

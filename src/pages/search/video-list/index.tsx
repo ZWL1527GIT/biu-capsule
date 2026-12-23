@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 
-import { addToast, Spinner } from "@heroui/react";
+import { addToast, Spinner, Button, Checkbox } from "@heroui/react";
 
 import { formatUrlProtocol } from "@/common/utils/url";
+import { planBatchDownload } from "@/components/playlist-panel/batch-download";
+import { getPlayerPagelist } from "@/service/player-pagelist";
 import Empty from "@/components/empty";
 import { getWebInterfaceWbiSearchType, type SearchVideoItem } from "@/service/web-interface-search-type";
 import { useModalStore } from "@/store/modal";
@@ -23,6 +25,14 @@ export type SearchVideoProps = {
 export default function SearchVideo({ keyword, getScrollElement }: SearchVideoProps) {
   const displayMode = useSettings(state => state.displayMode);
 
+  const epoch = useRef(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [downloadType, setDownloadType] = useState<MediaDownloadOutputFileType>("audio");
+  const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
+  const toggle = (id: string, checked: boolean) => setSelected(previous => {
+    const next = new Set(previous); checked ? next.add(id) : next.delete(id); return next;
+  });
   const [musicOnly, setMusicOnly] = useState(true);
   const [order, setOrder] = useState<SortOrder>("totalrank");
   const [list, setList] = useState<SearchVideoItem[]>([]);
@@ -48,11 +58,13 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
   );
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || initialLoading) return;
+    const request = epoch.current;
     try {
       setLoadingMore(true);
       const nextPage = page + 1;
       const { items, total } = await fetchPage(nextPage);
+      if (request !== epoch.current) return;
       setList(prev => {
         const newList = [...prev, ...items];
         setHasMore(newList.length < total);
@@ -60,14 +72,18 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
       });
       setPage(nextPage);
     } catch {
+      if (request !== epoch.current) return;
       addToast({ title: "加载更多失败", color: "danger" });
     } finally {
-      setLoadingMore(false);
+      if (request === epoch.current) setLoadingMore(false);
     }
-  }, [page, loadingMore, hasMore, fetchPage]);
+  }, [page, loadingMore, hasMore, fetchPage, initialLoading]);
 
   const retryInitial = useCallback(async () => {
-    if (!keyword) return;
+    const request = ++epoch.current;
+    setSelected(new Set());
+    setLoadingMore(false);
+    if (!keyword) { setList([]); return; }
     setInitialLoading(true);
     setFailure(null);
     setList([]);
@@ -75,18 +91,21 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
     setHasMore(true);
     try {
       const { items, total } = await fetchPage(1);
+      if (request !== epoch.current) return;
       setList(items);
       setHasMore(items.length < total);
     } catch (error) {
+      if (request !== epoch.current) return;
       setFailure(searchFailureKind(error));
       setHasMore(false);
     } finally {
-      setInitialLoading(false);
+      if (request === epoch.current) setInitialLoading(false);
     }
   }, [fetchPage, keyword]);
 
   useEffect(() => {
-    retryInitial();
+    void retryInitial();
+    return () => { epoch.current++; };
   }, [retryInitial]);
 
   const handlePlayAll = useCallback(async () => {
@@ -102,6 +121,27 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
     await usePlayList.getState().addList(items);
     addToast({ title: `已添加 ${items.length} 首到播放列表`, color: "success" });
   }, [list]);
+
+  const selectedItems = list.filter(item => selected.has(item.bvid));
+  const toPlay = (item: SearchVideoItem) => ({ id: item.bvid, type: "mv" as const, bvid:item.bvid, title:item.title, cover:formatUrlProtocol(item.pic), ownerName:item.author, ownerMid:item.mid });
+  const batch = async (download: boolean) => {
+    if (actionLock.current || !selectedItems.length) return;
+    actionLock.current=true; setBusy(true);
+    const request=epoch.current;
+    try {
+      const items=selectedItems.map(toPlay);
+      if (!download) { await usePlayList.getState().playList(items); return; }
+      const existing=await window.electron.getMediaDownloadTaskList();
+      const {tasks,skipped}=await planBatchDownload(items,downloadType,existing,async bvid=>{
+        const response=await getPlayerPagelist({bvid});
+        return response.code===0 && response.data?.length===1 ? response.data[0].cid : undefined;
+      },useSettings.getState().downloadAudioFormat || "source");
+      if(request!==epoch.current) return;
+      if(tasks.length) await window.electron.addMediaDownloadTaskList(tasks);
+      addToast({title:`已加入 ${tasks.length} 项，跳过 ${Object.values(skipped).reduce((a,b)=>a+b,0)} 项（重复或分P未确认）`,color:tasks.length?"success":"warning"});
+    } catch { if(request===epoch.current) addToast({title:"未能完成勾选操作，请检查提示后重试",color:"danger"}); }
+    finally {actionLock.current=false;setBusy(false);}
+  };
 
   const handleMenuAction = useCallback(async (key: string, item: SearchVideoItem) => {
     const musicItem = {
@@ -184,6 +224,14 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
         onPlayAll={handlePlayAll}
         playAllDisabled={initialLoading || list.length === 0}
       />
+      {!initialLoading && list.length > 0 && <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+        <Checkbox aria-label="全选搜索结果" isSelected={selectedItems.length===list.length} isIndeterminate={selectedItems.length>0 && selectedItems.length<list.length}
+          onValueChange={checked=>setSelected(new Set(checked?list.map(item=>item.bvid):[]))}>全选已加载结果</Checkbox>
+        <span>已选 {selectedItems.length} / {list.length}</span>
+        <Button size="sm" isDisabled={busy || !selectedItems.length} onPress={()=>void batch(false)}>播放勾选</Button>
+        <select aria-label="勾选下载类型" value={downloadType} onChange={event=>setDownloadType(event.target.value as MediaDownloadOutputFileType)}><option value="audio">音频</option><option value="video">视频</option></select>
+        <Button size="sm" isDisabled={busy || !selectedItems.length} onPress={()=>void batch(true)}>下载勾选</Button>
+      </div>}
       {initialLoading && (
         <div className="flex min-h-[280px] items-center justify-center">
           <Spinner label="加载中" />
@@ -197,6 +245,8 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
         <>
           {displayMode === "card" ? (
             <GridList
+              selected={selected}
+              onToggle={toggle}
               items={list}
               getScrollElement={getScrollElement}
               onMenuAction={handleMenuAction}
@@ -206,6 +256,8 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
             />
           ) : (
             <List
+              selected={selected}
+              onToggle={toggle}
               items={list}
               getScrollElement={getScrollElement}
               onMenuAction={handleMenuAction}

@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain } from "electron";
 
 import { createMiniPlayer, destroyMiniPlayer, miniPlayer } from "../mini-player";
 import { lyricsCacheStore } from "../store";
-import { getCompanion, toggleCompanion, setCapsuleDetails, dragCapsule, capsuleClickThrough, taskbarInlineStatus } from "../windows/companion";
+import { getCompanion, toggleCompanion, setCapsuleDetails, dragCapsule, capsuleClickThrough, capsuleBackupWidth, taskbarInlineStatus } from "../windows/companion";
 import { channel } from "./channel";
 import type { IpcHandlerProps } from "./types";
 
@@ -59,6 +59,14 @@ export function registerWindowHandlers({ getMainWindow }: IpcHandlerProps) {
   });
 
   ipcMain.handle(channel.window.taskbarInlineStatus, event => event.sender === getMainWindow()?.webContents ? taskbarInlineStatus() : "off");
+  ipcMain.handle(channel.window.capsuleBackupWidth, (event, width?: unknown) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame)
+      throw new Error("Only the main settings window can access the capsule width");
+    if (width === undefined) return capsuleBackupWidth();
+    if (typeof width !== "number" || !Number.isInteger(width) || width < 340 || width > 900)
+      throw new Error("Invalid capsule width");
+    return capsuleBackupWidth(width);
+  });
   ipcMain.handle(channel.window.capsuleClickThrough, (event, next?: unknown) => {
     if (event.sender !== getMainWindow()?.webContents &&
       (next !== undefined || event.sender !== getCompanion("taskbar-capsule")?.webContents)) return false;

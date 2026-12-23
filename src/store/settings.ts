@@ -58,6 +58,7 @@ export const useSettings = create<AppSettings & SettingsActions>()(
       partialize: state => {
         return {
           downloadPath: state.downloadPath,
+          downloadAudioFormat: state.downloadAudioFormat,
           closeWindowOption: state.closeWindowOption,
           autoStart: state.autoStart,
           fontFamily: state.fontFamily,

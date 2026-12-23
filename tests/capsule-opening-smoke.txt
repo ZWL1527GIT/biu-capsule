@@ -1,0 +1,9 @@
+    phase = "native initial twelve-second preview";
+    await until(() => Math.abs(capsule.getBounds().height - 122) <= 4, 'initial expanded');
+    const openedAt=capsuleOpenStarted;
+    await until(() => Math.abs(capsule.getBounds().height - 48) <= 4, 'initial timed collapse', 15000);
+    const previewElapsed=Date.now()-openedAt;
+    assert.ok(previewElapsed >= 10000, 'opening preview ended too early: '+previewElapsed+'ms');
+    await execute(capsule, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
+    await until(() => Math.abs(capsule.getBounds().height - 122) <= 4, 'initial hover expansion');
+    steps.push('Real native opening preview fades and collapses after '+previewElapsed+'ms from entry, hover restores it');

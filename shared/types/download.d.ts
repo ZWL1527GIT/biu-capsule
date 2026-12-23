@@ -9,11 +9,15 @@ type MediaDownloadStatus =
   | "completed"
   | "failed";
 
+type AudioDownloadFormat = "source" | "mp3";
+
 type MediaDownloadOutputFileType = "audio" | "video";
 
 interface MediaDownloadInfo {
   /** 文件类型 */
   outputFileType: MediaDownloadOutputFileType;
+  /** Audio output format, captured when queued. Missing legacy values mean source. */
+  audioFormat?: AudioDownloadFormat;
   /** 标题 */
   title: string;
   /** 封面 */
@@ -58,4 +62,10 @@ interface MediaDownloadTask extends MediaDownloadInfo {
 interface MediaDownloadBroadcastPayload {
   type: "full" | "update";
   data: MediaDownloadTask[];
+}
+
+interface MediaDownloadRetryResult {
+  queued: number;
+  skipped: number;
+  failed: number;
 }

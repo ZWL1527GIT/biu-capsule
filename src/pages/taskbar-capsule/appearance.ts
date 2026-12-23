@@ -5,12 +5,14 @@ const appearanceKey = "biu-capsule-appearance";
 function readAppearance() {
   try {
     const saved = JSON.parse(localStorage.getItem(appearanceKey) ?? "{}");
+    if (!saved || typeof saved !== "object") return defaultAppearance;
+    const opacity = "opacity" in saved ? saved.opacity : undefined;
     const color = (value: unknown, fallback: string) =>
       typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
     return {
-      background: color(saved?.background, defaultAppearance.background),
-      foreground: color(saved?.foreground, defaultAppearance.foreground),
-      opacity: Number.isFinite(saved?.opacity) ? Math.max(20, Math.min(100, saved.opacity)) : 100,
+      background: color("background" in saved ? saved.background : undefined, defaultAppearance.background),
+      foreground: color("foreground" in saved ? saved.foreground : undefined, defaultAppearance.foreground),
+      opacity: typeof opacity === "number" && Number.isFinite(opacity) ? Math.max(20, Math.min(100, opacity)) : 100,
     };
   } catch { return defaultAppearance; }
 }

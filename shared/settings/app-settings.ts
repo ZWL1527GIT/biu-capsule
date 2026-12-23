@@ -4,6 +4,7 @@ export const defaultAppSettings: AppSettings = {
   fontFamily: "system-ui",
   borderRadius: 8,
   downloadPath: "",
+  downloadAudioFormat: "source",
   primaryColor: "#1ed760",
   backgroundColor: "",
   audioQuality: "auto",

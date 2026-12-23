@@ -1,76 +1,75 @@
-import React, { useRef } from "react";
-
+import React, { useRef, useState } from "react";
 import { Button, addToast } from "@heroui/react";
-import { RiExportFill, RiImportFill } from "@remixicon/react";
-import { merge } from "es-toolkit/object";
-
 import { useSettings } from "@/store/settings";
-import { defaultAppSettings } from "@shared/settings/app-settings";
-import { StoreNameMap } from "@shared/store";
+import { useCapsuleAppearance, useTaskbarMaterial } from "../taskbar-capsule/appearance";
+import { exportSettings, parseSettings, type SettingsBackup } from "./safe-settings-backup";
 
-const ImportExport = () => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const updateSettings = useSettings(s => s.update);
+export default function ImportExport() {
+  const input = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<SettingsBackup | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const update = useSettings(s => s.update);
   const getSettings = useSettings(s => s.getSettings);
-
-  const handleExport = async () => {
+  const { appearance, fontSize, changeAppearance, changeFont } = useCapsuleAppearance();
+  const { material, colour, changeMaterial, changeColour } = useTaskbarMaterial();
+  const save = async () => {
     try {
-      const settingStore = await window.electron.getStore(StoreNameMap.AppSettings);
-      const blob = new Blob([JSON.stringify(settingStore?.appSettings ?? defaultAppSettings, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
+      setError("");
+      const width = await window.electron.capsuleBackupWidth();
+      const data = exportSettings(getSettings(), { ...appearance, fontSize, width, material, taskbarColour: colour });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       const a = document.createElement("a");
-      a.href = url;
-      a.download = `biu-settings-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      addToast({ title: "已导出配置", description: "JSON 文件已下载", color: "success" });
-    } catch (e) {
-      addToast({ title: "导出失败", description: String(e), color: "danger" });
-    }
-  };
-
-  const handleImportClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleImportFileChange: React.ChangeEventHandler<HTMLInputElement> = async e => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const data = JSON.parse(text) as Record<string, unknown>;
-
-      const patch: Record<string, unknown> = {};
-      for (const key of Object.keys(defaultAppSettings)) {
-        patch[key] = data[key];
-      }
-
-      const merged = merge(getSettings(), patch);
-
-      updateSettings(merged);
-      addToast({ title: "已导入配置", description: "设置已应用", color: "success" });
-      window.location.reload();
+      a.href = url; a.download = "biu-safe-settings.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      addToast({ title: "导入失败", description: "文件解析错误或格式不正确", color: "danger" });
+      setError("无法导出配置");
     }
   };
-
-  return (
-    <div className="flex items-center space-x-2">
-      <input ref={fileInputRef} type="file" accept="application/json" hidden onChange={handleImportFileChange} />
-      <Button size="sm" radius="md" startContent={<RiExportFill size={16} />} onPress={handleExport}>
-        导出配置
-      </Button>
-      <Button size="sm" radius="md" startContent={<RiImportFill size={16} />} onPress={handleImportClick}>
-        导入配置
-      </Button>
-    </div>
-  );
-};
-
-export default ImportExport;
+  const read: React.ChangeEventHandler<HTMLInputElement> = async event => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    setPending(null); setError("");
+    if (!file) return;
+    setBusy(true);
+    try {
+      if (file.size > 65536) throw new Error("配置文件超过 64 KB");
+      setPending(parseSettings(await file.text()));
+    } catch (e) { setError(e instanceof Error ? e.message : "无法读取配置"); }
+    finally { setBusy(false); }
+  };
+  const apply = async () => {
+    if (!pending || busy) return;
+    setBusy(true); setError("");
+    try {
+      const { settings, capsule } = pending;
+      if (capsule?.width !== undefined) await window.electron.capsuleBackupWidth(capsule.width);
+      if (capsule) {
+        const { background, foreground, opacity, fontSize: font, material: surface, taskbarColour } = capsule;
+        if (background !== undefined || foreground !== undefined || opacity !== undefined)
+          changeAppearance({ background: background ?? appearance.background, foreground: foreground ?? appearance.foreground, opacity: opacity ?? appearance.opacity });
+        if (font !== undefined) changeFont(font);
+        if (surface !== undefined) changeMaterial(surface);
+        if (taskbarColour !== undefined) changeColour(taskbarColour);
+      }
+      if (Object.keys(settings).length) update(settings);
+      setPending(null);
+      addToast({ title: "安全配置已应用", color: "success" });
+    } catch { setError("无法应用配置，请重试"); }
+    finally { setBusy(false); }
+  };
+  return <section aria-label="配置导入导出" className="space-y-2">
+    <p>备份基础显示偏好、浮动胶囊配色/透明度/字号/宽度及任务栏歌词外观。不会改变任务栏开关、鼠标穿透、窗口位置，也不包含登录、代理、设备、路径或歌单。</p>
+    <input ref={input} type="file" accept=".json,application/json" hidden onChange={read} />
+    <Button size="sm" isDisabled={busy} onPress={save}>导出安全配置</Button>{" "}
+    <Button size="sm" isDisabled={busy} onPress={() => input.current?.click()}>导入配置</Button>
+    {error && <p role="alert">{error}</p>}
+    {pending && <div role="region" aria-label="配置导入预览">
+      <p>仅替换以下设置，其他设置不变：</p>
+      <pre className="whitespace-pre-wrap">{JSON.stringify(pending, null, 2)}</pre>
+      <Button isDisabled={busy} onPress={apply}>确认应用配置</Button>
+      <Button isDisabled={busy} onPress={() => setPending(null)}>取消</Button>
+    </div>}
+  </section>;
+}

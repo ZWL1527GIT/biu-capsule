@@ -308,6 +308,19 @@ export const SystemSettingsTab = ({
         </div>
       </div>
 
+      <div className="flex w-full items-center justify-between">
+        <div className="mr-6 space-y-1">
+          <div className="text-medium font-medium">下载音频格式</div>
+          <div className="text-sm text-zinc-500">适用于之后的单曲和批量下载，已排队任务不变。MP3 转换有损，不会提升原音质。</div>
+        </div>
+        <Controller control={control} name="downloadAudioFormat" render={({ field }) => (
+          <Select aria-label="下载音频格式" className="w-[300px]" selectedKeys={[field.value || "source"]}
+            onSelectionChange={keys => { const value = Array.from(keys)[0]; if (value === "source" || value === "mp3") field.onChange(value); }}>
+            <SelectItem key="source">保留原格式（默认）</SelectItem>
+            <SelectItem key="mp3">转 MP3（320 kbps，有损）</SelectItem>
+          </Select>
+        )} />
+      </div>
       {/* FFmpeg 路径配置 */}
       <div className="flex w-full items-center justify-between">
         <div className="mr-6 space-y-1">

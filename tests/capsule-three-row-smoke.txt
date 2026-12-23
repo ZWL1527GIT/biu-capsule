@@ -1,0 +1,264 @@
+    phase = "three-row capsule layout and real native collapse";
+    // Clear any mouse interaction left by the earlier control checks.
+    await execute(capsule, () => {
+      document.activeElement?.blur();
+      document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseout', {bubbles:true, relatedTarget:null}));
+    });
+    await until(() => Math.abs(capsule.getBounds().height - 48) <= 4, 'native collapsed height', 15000);
+    const collapsedBounds = capsule.getBounds();
+    assert.equal(await execute(capsule, () => getComputedStyle(document.querySelector('.taskbar-capsule-lyric .taskbar-capsule-text')).opacity), '1');
+    await execute(capsule, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover', {bubbles:true})));
+    await until(() => Math.abs(capsule.getBounds().height - 122) <= 4, 'hover native expansion');
+    await wait(500);
+    const capsuleProgress = await execute(capsule,()=>{
+      const lyric=document.querySelector('.taskbar-capsule-lyric').getBoundingClientRect();
+      const progress=document.querySelector('.taskbar-capsule-progress').getBoundingClientRect();
+      const [elapsed,total]=document.querySelectorAll('.taskbar-capsule-progress-row time');
+      const left=elapsed.getBoundingClientRect(),right=total.getBoundingClientRect();
+      return {ok:left.top>lyric.top && right.bottom<lyric.bottom && left.x<lyric.x+52 &&
+        right.right>lyric.right-52 && progress.top>left.bottom && Math.abs(progress.bottom-lyric.bottom)<=2,
+        elapsed:elapsed.textContent,total:total.textContent};
+    });
+    assert.ok(capsuleProgress.ok && capsuleProgress.total==='01:40',JSON.stringify(capsuleProgress));
+    steps.push('Capsule progress is on the same lyric row, with elapsed and duration on opposite sides');
+    const layout = await execute(capsule, () => {
+      const controls=document.querySelector('.taskbar-capsule-controls').getBoundingClientRect();
+      const title=document.querySelector('.taskbar-capsule-title').getBoundingClientRect();
+      const lyric=document.querySelector('.taskbar-capsule-lyric');
+      const row=lyric.getBoundingClientRect();
+      const style=getComputedStyle(lyric);
+      const ctx=document.createElement('canvas').getContext('2d');ctx.font=style.font;
+      const phrase='一二三四五六七八九十一二三四五六';
+      return {controlsBottom:controls.bottom,titleTop:title.top,titleBottom:title.bottom,lyricTop:row.top,
+        textWidth:ctx.measureText(phrase).width,available:row.width,count:[...phrase].length,
+        badge:[...document.querySelectorAll('div')].some(el=>el.textContent.startsWith('Biu Test ')),
+        opacity:getComputedStyle(document.querySelector('.taskbar-capsule-lyric .taskbar-capsule-text')).opacity};
+    });
+    const {writeFileSync}=await import('node:fs');
+    writeFileSync(app.getPath('userData')+'/capsule-layout.json',JSON.stringify(layout,null,2));
+    assert.equal(layout.count,16);
+    assert.ok(layout.controlsBottom <= layout.titleTop);
+    assert.ok(layout.titleBottom <= layout.lyricTop);
+    assert.ok(layout.textWidth <= layout.available, JSON.stringify(layout));
+    assert.equal(layout.badge,false);assert.equal(layout.opacity,'1');
+    assert.ok(Math.abs(capsule.getBounds().y+capsule.getBounds().height-collapsedBounds.y-collapsedBounds.height)<=4);
+    steps.push('Three rows at 360 DIP fit 16 CJK characters; no capsule badge; hover expands 48 to 122 DIP with dock preserved');
+    await execute(capsule, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseout',{bubbles:true, relatedTarget:null})));
+    await until(() => Math.abs(capsule.getBounds().height - 48) <= 4, 'mouseleave collapses native hit area');
+    const collapsedLyric = text => until(() => execute(capsule, expected => {
+      const q = selector => document.querySelector(selector);
+      return q('.taskbar-capsule-lyric').textContent.trim() === expected &&
+        q('.taskbar-capsule-lyric').getBoundingClientRect().height > 0 &&
+        q('.taskbar-capsule-controls').getBoundingClientRect().height === 0 &&
+        q('.taskbar-capsule-title').getBoundingClientRect().height === 0 &&
+        !q('.taskbar-capsule-progress') && !q('.taskbar-capsule-expand');
+    }, text), 'collapsed single line: ' + text);
+    // The fixture was imported by the desktop card; a new playback ID makes the
+    // capsule reload the shared lyric cache, as when replaying a song.
+    await execute(main, () => window.__biuSmokeChannel.postMessage({
+      from:"main", ts:Date.now(),
+      state:{isSingle:false,isPlaying:true,title:"Biu Smoke Track",playId:"smoke-replay",duration:100,currentTime:0,lyricTrack:{bvid:"BVSMOKE",cid:"42"}}
+    }));
+    await collapsedLyric('Biu Smoke Track');
+    await execute(main, time => window.__biuSmokeChannel.postMessage({
+      from:"main", ts:Date.now(),
+      state:{isSingle:false,isPlaying:true,title:"Biu Smoke Track",playId:"smoke-replay",duration:100,currentTime:time,lyricTrack:{bvid:"BVSMOKE",cid:"42"}}
+    }), 1.5);
+    await collapsedLyric('第一第二');
+    await execute(main, time => window.__biuSmokeChannel.postMessage({
+      from:"main", ts:Date.now(),
+      state:{isSingle:false,isPlaying:true,title:"Biu Smoke Track",playId:"smoke-replay",duration:100,currentTime:time,lyricTrack:{bvid:"BVSMOKE",cid:"42"}}
+    }), 4.1);
+    await collapsedLyric('普通歌词');
+    steps.push('Collapsed capsule hides all controls/title and changes from title fallback to real timed lyrics as playback advances');
+
+    phase = "independent font sizing and sixteen-character width matrix";
+    await execute(capsule, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
+    await until(() => Math.abs(capsule.getBounds().height - 122) <= 4, 'expand for font matrix');
+    await click(capsule,'.taskbar-capsule-appearance-toggle');
+    const fontMatrix=[];
+    for (const width of [360,450,560]) {
+      capsule.setBounds({...capsule.getBounds(),width});
+      await wait(200);
+      await click(capsule, 'button[aria-label="重置歌词字号"]');
+      await click(capsule, 'button[aria-label="缩小歌词"]');
+      for(let size=16;size<=28;size+=2) {
+        if(size>16) {await click(capsule, 'button[aria-label="放大歌词"]'); await wait(60);}
+        const measured=await execute(capsule, () => {
+          const lyric=document.querySelector('.taskbar-capsule-lyric');
+          const text=lyric.firstElementChild;
+          const style=getComputedStyle(text);
+          const ctx=document.createElement('canvas').getContext('2d'); ctx.font=style.font;
+          return {font:style.fontSize,text:ctx.measureText('一二三四五六七八九十一二三四五六').width,
+            available:text.clientWidth,button:document.querySelector('.taskbar-capsule-controls button').getBoundingClientRect().width,
+            backgrounds:['.taskbar-capsule-controls','.taskbar-capsule-title','.taskbar-capsule-lyric'].map(q=>getComputedStyle(document.querySelector(q)).backgroundColor)};
+        });
+        assert.ok(measured.text<=measured.available,JSON.stringify(measured));
+        assert.equal(measured.button,28);
+        assert.ok(measured.backgrounds.every(color=>color.startsWith('color(srgb') || color.startsWith('rgb(')),JSON.stringify(measured));
+        fontMatrix.push({width,size,...measured});
+      }
+    }
+    assert.equal(await execute(capsule,()=>localStorage.getItem('biu-capsule-font-size')),'28');
+    await click(capsule, 'button[aria-label="重置歌词字号"]');
+    assert.equal(await execute(capsule,()=>localStorage.getItem('biu-capsule-font-size')),'18');
+    writeFileSync(app.getPath('userData')+'/capsule-font-matrix.json',JSON.stringify(fontMatrix,null,2));
+    steps.push('21 width/font combinations fit 16 CJK; fixed-size controls, opaque separate panels, persisted font and reset verified');
+
+    phase = "appearance controls: alpha, colors, reset and persistence";
+    const setAppearance = (name,value) => execute(capsule, ([n,v]) => {
+      const input=document.querySelector('input[aria-label="'+n+'"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,v);
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    }, [name,value]);
+    await setAppearance('背景不透明度','55');
+    await setAppearance('背景颜色','#101827');
+    await setAppearance('歌词颜色','#ffe0a3');
+    const readAppearance = () => execute(capsule, () => {
+      const section=document.querySelector('.taskbar-capsule');
+      const lyric=document.querySelector('.taskbar-capsule-lyric');
+      return {saved:JSON.parse(localStorage.getItem('biu-capsule-appearance')||'{}'),
+        fg:getComputedStyle(lyric).color, bg:getComputedStyle(lyric).backgroundColor, windowOpacity:getComputedStyle(section).opacity, rootBg:getComputedStyle(document.documentElement).backgroundColor};
+    });
+    const customized=await readAppearance();
+    assert.deepEqual(customized.saved,{background:'#101827',foreground:'#ffe0a3',opacity:55});
+    assert.equal(customized.fg,'rgb(255, 224, 163)');
+    assert.match(customized.bg,/0[.]55/);
+    assert.equal(customized.windowOpacity,'1');
+    assert.equal(customized.rootBg,'rgba(0, 0, 0, 0)');
+    await execute(capsule, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:null})));
+    assert.equal(await execute(capsule,()=>document.querySelector('section.taskbar-capsule').dataset.expanded),'true');
+    await click(capsule,'.taskbar-capsule-appearance-toggle');
+    await until(() => Math.abs(capsule.getBounds().height-48)<=4,'styled collapsed capsule');
+    assert.deepEqual(await readAppearance(),customized);
+    await execute(capsule, () => {
+      const section=document.querySelector('section.taskbar-capsule');
+      document.activeElement?.blur();
+      section.focus();
+      section.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true}));
+    });
+    await until(() => Math.abs(capsule.getBounds().height-122)<=4,'keyboard focus expands styled capsule');
+    await click(capsule,'.taskbar-capsule-appearance-toggle');
+    await execute(capsule, () => [...document.querySelectorAll('.taskbar-capsule-appearance button')].find(b=>b.textContent==='恢复默认').click());
+    assert.deepEqual((await readAppearance()).saved,{background:'#202127',foreground:'#f5f5f7',opacity:100});
+    await click(capsule,'.taskbar-capsule-appearance-toggle');
+    steps.push('Appearance panel stays open off-hover; live separate background alpha/colors apply expanded and collapsed, persist in storage, reset; keyboard restores controls');
+
+    phase = "steady lyric baseline during native collapse";
+    const fsAnchor = await import('node:fs');
+    const placementFile = app.getPath('userData')+'/companion-windows.json';
+    const stored = fsAnchor.existsSync(placementFile) ? JSON.parse(fsAnchor.readFileSync(placementFile,'utf8')) : {};
+    const placeForAnchorTest = capsulePlacement => fsAnchor.writeFileSync(placementFile,JSON.stringify({...stored,capsule:capsulePlacement}));
+    const lyricScreen = async () => {
+      const local = await execute(capsule,()=>{
+        const rect=document.querySelector('.taskbar-capsule-lyric').getBoundingClientRect();
+        const upper=document.querySelector('.taskbar-capsule-controls');
+        return { x:rect.x, y:rect.y, width:rect.width, height:rect.height, innerHeight:innerHeight,
+          rendererScreenX:screenX, rendererScreenY:screenY, upperOpacity:Number(getComputedStyle(upper).opacity), fadeDuration:getComputedStyle(upper).transitionDuration,
+          scrollY:scrollY };
+      });
+      const native=capsule.getContentBounds();
+      return {...local,nativeX:native.x,nativeY:native.y,nativeHeight:native.height,
+        screenX:local.rendererScreenX+local.x,screenY:local.rendererScreenY+local.y};
+    };
+    const enterCapsule=()=>execute(capsule,()=>document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
+    const leaveCapsule=()=>execute(capsule,()=>{
+      document.activeElement?.blur();
+      const section=document.querySelector('section.taskbar-capsule');
+      section.dispatchEvent(new FocusEvent('focusout',{bubbles:true,relatedTarget:document.body}));
+      section.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:null}));
+    });
+    const anchorReport=[];
+    const testAnchor = async (name) => {
+      // Re-enter from a genuinely collapsed viewport, driving the same renderer event as the user.
+      await leaveCapsule();
+      await until(()=>Math.abs(capsule.getBounds().height-48)<=4,'warm collapsed '+name);
+      await enterCapsule();
+      await until(()=>Math.abs(capsule.getBounds().height-122)<=4,'expanded '+name);
+      await wait(500);
+      const before=await lyricScreen();
+      const captures=[];
+      const started=Date.now();
+      await leaveCapsule();
+      while(Date.now()-started < 680) {
+        captures.push({at:Date.now()-started,...await lyricScreen()});
+        await wait(12);
+      }
+      const after=await lyricScreen();
+      const maxDy=Math.max(...captures.map(frame=>Math.abs(frame.screenY-before.screenY)),Math.abs(after.screenY-before.screenY));
+      const maxDx=Math.max(...captures.map(frame=>Math.abs(frame.screenX-before.screenX)));
+      const upperFade=captures.some(frame=>frame.upperOpacity>0 && frame.upperOpacity<1);
+      const scrollStable=captures.every(frame=>frame.scrollY===before.scrollY);
+      const crossProcessSamples=captures.filter(frame=>Math.abs(frame.nativeHeight-frame.innerHeight)>4 || Math.abs(frame.nativeY-frame.rendererScreenY)>4).length;
+      return {name,before,after,maxDx,maxDy,upperFade,scrollStable,crossProcessSamples,captures};
+    };
+    for(const edge of ['bottom','top','left','right']) {
+      placeForAnchorTest({edge});
+      anchorReport.push(await testAnchor(edge));
+    }
+    const activeBounds=capsule.getBounds();
+    placeForAnchorTest({x:activeBounds.x-140,bottom:activeBounds.y+activeBounds.height-120});
+    anchorReport.push(await testAnchor('free'));
+    fsAnchor.writeFileSync(app.getPath('userData')+'/capsule-anchor-frames.json',JSON.stringify(anchorReport,null,2));
+    for(const item of anchorReport) {
+      assert.ok(Math.abs(item.after.nativeHeight-48)<=4,JSON.stringify(item.after));
+      assert.ok(item.maxDx<=3 && item.maxDy<=4 && item.scrollStable && (item.upperFade || parseFloat(item.before.fadeDuration)>0),
+        JSON.stringify({...item,captures:undefined}));
+    }
+    // Reproduce the old flow on the same runtime as a negative control.
+    await execute(capsule,()=>{
+      const style=document.createElement('style');style.id='biu-test-v7-flow';
+      style.textContent='.taskbar-capsule-copy{position:relative;inset:auto;width:100%;height:66px;justify-content:flex-start}.taskbar-capsule[data-expanded=false] .taskbar-capsule-copy{height:38px}.taskbar-capsule[data-expanded=false] :is(.taskbar-capsule-controls,.taskbar-capsule-title){display:none}';
+      document.head.append(style);
+    });
+    placeForAnchorTest({edge:'bottom'});
+    const negativeControl=await testAnchor('legacy DOM flow');
+    fsAnchor.writeFileSync(app.getPath('userData')+'/capsule-legacy-negative-control.json',JSON.stringify(negativeControl,null,2));
+    assert.ok(negativeControl.maxDy>=60, 'legacy-flow reproduction did not jump: '+negativeControl.maxDy);
+    await execute(capsule,()=>document.getElementById('biu-test-v7-flow').remove());
+    placeForAnchorTest(stored.capsule ?? {});
+    await enterCapsule();
+    await until(()=>Math.abs(capsule.getBounds().height-122)<=4,'reopen after anchor test');
+    steps.push('Bottom/top/left/right/free: upper rows fade while lyric screen position and scroll remain steady throughout native collapse');
+
+    phase = "pointer drag, native bounds, and free placement persistence";
+    const beforeDrag=capsule.getBounds();
+    const handle=await execute(capsule,()=>{
+      const rect=document.querySelector('.taskbar-capsule-drag').getBoundingClientRect();
+      return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
+    });
+    assert.ok(handle.x>0 && handle.y>0);
+    capsule.webContents.debugger.attach('1.3');
+    const mouse=(type,x,y,button,buttons)=>capsule.webContents.debugger.sendCommand('Input.dispatchMouseEvent',
+      {type,x,y,button,buttons,clickCount:1});
+    try {
+      await mouse('mouseMoved',handle.x,handle.y,'none',0);
+      await mouse('mousePressed',handle.x,handle.y,'left',1);
+      await mouse('mouseMoved',handle.x+125,handle.y-55,'left',1);
+      await until(()=>Math.abs(capsule.getBounds().x-beforeDrag.x-125)<=5,'native window follows CDP pointer drag');
+      await mouse('mouseReleased',handle.x,handle.y,'left',0);
+      const {readFileSync}=await import('node:fs');
+      const placed=await until(()=>{
+        const value=JSON.parse(readFileSync(app.getPath('userData')+'/companion-windows.json','utf8')).capsule;
+        return Number.isFinite(value?.bottom) && Math.abs(value.x-beforeDrag.x-125)<=5 && value;
+      },'free coordinates stored on pointer release');
+      const checkAnchor = win => {
+        const bounds=win.getBounds();
+        return Math.abs(bounds.x-placed.x)<=5 && Math.abs(bounds.y+bounds.height-placed.bottom)<=5;
+      };
+      await execute(capsule, () => {
+        document.activeElement?.blur();
+        document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:null}));
+      });
+      await until(()=>Math.abs(capsule.getBounds().height-48)<=4 && checkAnchor(capsule),'free position preserved after collapse');
+      const collapsedDrag=await execute(capsule,()=>{
+        const rect=document.querySelector('.taskbar-capsule-drag').getBoundingClientRect();
+        return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.classList.contains('taskbar-capsule-drag');
+      });
+      assert.equal(collapsedDrag,true);
+      await execute(capsule, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
+      await until(()=>Math.abs(capsule.getBounds().height-122)<=4 && checkAnchor(capsule),'free position preserved after expanding');
+      steps.push('Drag handle received Chromium pointer input; native window moved; saved free anchor survived collapse and expansion');
+      globalThis.__checkFreeCapsuleAnchor=checkAnchor;
+    } finally { capsule.webContents.debugger.detach(); }

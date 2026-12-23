@@ -83,6 +83,7 @@ declare global {
     onCapsuleClickThrough: (callback: (value: boolean) => void) => () => void;
     onTaskbarTheme: (callback: (dark: boolean) => void) => () => void;
     taskbarInlineStatus: () => Promise<string>;
+    capsuleBackupWidth: (width?: number) => Promise<number>;
     capsuleClickThrough: (next?: boolean) => Promise<boolean>;
     capsuleDrag: (phase: "start" | "move" | "end", dx: number, dy: number, resize?: boolean) => void;
     capsuleDetails: (expanded: boolean) => Promise<void>;
@@ -120,10 +121,12 @@ declare global {
     /** 取消下载任务 */
     cancelMediaDownloadTask: (id: string) => Promise<void>;
     /** 重试下载任务 */
-    retryMediaDownloadTask: (id: string) => Promise<void>;
+    revealMediaDownloadTask: (id: string) => Promise<boolean>;
+    retryMediaDownloadTask: (ids: string | string[], audioFormat?: AudioDownloadFormat) => Promise<MediaDownloadRetryResult>;
     /** 清除下载任务列表 */
     clearMediaDownloadTaskList: () => Promise<void>;
     /** 扫描本地音乐文件 */
+    verifyLocalDuplicates: () => Promise<{groups:string[][];unknown:string[]}>;
     scanLocalMusic: (dirs: string[]) => Promise<LocalMusicItem[]>;
     /** 删除本地音乐文件 */
     deleteLocalMusicFile: (filePath: string) => Promise<boolean>;

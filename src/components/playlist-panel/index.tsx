@@ -1,3 +1,4 @@
+import { useSettings } from "@/store/settings";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { addToast, Button, Checkbox, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Input, Switch } from "@heroui/react";
@@ -7,6 +8,7 @@ import {
   RiArrowRightSLine,
   RiCloseLine,
   RiDeleteBinLine,
+  RiDownloadLine,
   RiFocus3Line,
   RiFolderAddLine,
   RiFileSearchLine,
@@ -26,6 +28,8 @@ import { useModalStore } from "@/store/modal";
 import { songKeyOf, usePlaylistGroups, type GroupBy } from "@/store/playlist-groups";
 import { isSame, usePlayList, type PlayData } from "@/store/play-list";
 import { useUser } from "@/store/user";
+import { getPlayerPagelist } from "@/service/player-pagelist";
+import { planBatchDownload } from "./batch-download";
 
 interface GroupSection {
   key: string;
@@ -76,8 +80,11 @@ const PlaylistPanel = () => {
   const [flashKey, setFlashKey] = useState<string | null>(null);
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set());
   const [discoverOpen, setDiscoverOpen] = useState(false);
-  /** 勾选的歌曲 key 集合（用于批量删除） */
+  /** 勾选的歌曲 key 集合（下载与删除共用） */
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+
+  const [downloadingSelection, setDownloadingSelection] = useState(false);
+  const downloadLock = useRef(false);
 
   const pureList = useMemo(() => uniqBy(list, item => songKeyOf(item)), [list]);
   const availableKeys = useMemo(() => new Set(pureList.map(songKeyOf)), [pureList]);
@@ -231,6 +238,38 @@ const PlaylistPanel = () => {
     addToast({ title: "已删除勾选的歌曲", color: "success" });
   }, [selectedKeys, pureList]);
 
+  const batchDownload = async (output: MediaDownloadOutputFileType) => {
+    if (!selectedKeys.size || downloadLock.current) return;
+    downloadLock.current = true;
+    setDownloadingSelection(true);
+    try {
+      const selected = usePlayList.getState().list.filter(item => selectedKeys.has(songKeyOf(item)));
+      const existing = await window.electron.getMediaDownloadTaskList();
+      const { tasks, skipped } = await planBatchDownload(selected, output, existing, async bvid => {
+        const response = await getPlayerPagelist({ bvid });
+        return response.code === 0 && Array.isArray(response.data) && response.data.length === 1
+          ? response.data[0]?.cid : undefined;
+      }, useSettings.getState().downloadAudioFormat || "source");
+      if (tasks.length) await window.electron.addMediaDownloadTaskList(tasks);
+      const notes = [
+        skipped.local && `本地文件 ${skipped.local}`,
+        skipped.incompatible && `仅有音频 ${skipped.incompatible}`,
+        skipped.unresolved && `分集或来源未确认 ${skipped.unresolved}`,
+        skipped.duplicate && `已在下载记录或本批中 ${skipped.duplicate}（失败可到下载记录重试）`,
+      ].filter(Boolean).join("、");
+      addToast({
+        title: tasks.length ? `已加入下载队列 ${tasks.length} 项` : "没有可加入下载队列的项目",
+        description: notes ? `已跳过：${notes}` : undefined,
+        color: tasks.length ? "success" : "warning",
+      });
+    } catch {
+      addToast({ title: "未能确认批量任务已加入", description: "请先检查下载记录，避免重复提交。", color: "danger" });
+    } finally {
+      downloadLock.current = false;
+      setDownloadingSelection(false);
+    }
+  };
+
   if (panelCollapsed) {
     return (
       <div className="border-divider/40 bg-content1 flex h-full w-10 flex-none flex-col items-center gap-3 border-r py-3">
@@ -309,11 +348,27 @@ const PlaylistPanel = () => {
               onValueChange={toggleSelectAll}
               aria-label="全选"
             />
-            <span className="text-default-500 flex-1 text-[11px]">
+            <span className="text-default-500 min-w-0 flex-1 whitespace-nowrap text-[11px]">
               已勾选 {selectedKeys.size} / {pureList.length}
             </span>
+            <Dropdown>
+              <DropdownTrigger>
+                <Button size="sm" className="min-w-0 px-2" color="primary" variant="flat"
+                  isDisabled={!selectedKeys.size || downloadingSelection} isLoading={downloadingSelection}
+                  startContent={<RiDownloadLine size={14} />}>
+                  下载勾选
+                </Button>
+              </DropdownTrigger>
+              <DropdownMenu aria-label="勾选歌曲下载格式" onAction={key => {
+                if (key === "audio" || key === "video") void batchDownload(key);
+              }}>
+                <DropdownItem key="audio">下载为音频</DropdownItem>
+                <DropdownItem key="video">下载为视频</DropdownItem>
+              </DropdownMenu>
+            </Dropdown>
             <Button
               size="sm"
+              className="min-w-0 px-2"
               color="danger"
               variant="flat"
               startContent={<RiDeleteBinLine size={14} />}

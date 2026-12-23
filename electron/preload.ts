@@ -22,6 +22,7 @@ const api: ElectronAPI = {
   getNeteaseLyrics: params => ipcRenderer.invoke(channel.lyrics.getNeteaseLyrics, params),
   searchLrclibLyrics: params => ipcRenderer.invoke(channel.lyrics.searchLrclib, params),
   setProxySettings: proxySettings => ipcRenderer.invoke(channel.app.setProxySettings, proxySettings),
+  verifyLocalDuplicates: () => ipcRenderer.invoke(channel.localMusic.duplicates),
   scanLocalMusic: dirs => ipcRenderer.invoke(channel.localMusic.scan, dirs),
   deleteLocalMusicFile: filePath => ipcRenderer.invoke(channel.localMusic.deleteFile, filePath),
   // 监听来自主进程的导航事件，并将路径回调给渲染端
@@ -188,6 +189,7 @@ const api: ElectronAPI = {
     return () => ipcRenderer.removeListener("window:taskbar-theme", listener);
   },
   taskbarInlineStatus: () => ipcRenderer.invoke(channel.window.taskbarInlineStatus),
+  capsuleBackupWidth: (width?: number) => ipcRenderer.invoke(channel.window.capsuleBackupWidth, width),
   capsuleClickThrough: (next?: boolean) => ipcRenderer.invoke(channel.window.capsuleClickThrough, next),
   capsuleDrag: (phase: "start" | "move" | "end", dx: number, dy: number, resize?: boolean) => ipcRenderer.send(channel.window.capsuleDrag, phase, dx, dy, resize),
   capsuleDetails: (expanded: boolean) => ipcRenderer.invoke(channel.window.capsuleDetails, expanded),
@@ -241,7 +243,8 @@ const api: ElectronAPI = {
   // 恢复文件下载任务
   resumeMediaDownloadTask: id => ipcRenderer.invoke(channel.download.resume, id),
   // 重试文件下载任务
-  retryMediaDownloadTask: id => ipcRenderer.invoke(channel.download.retry, id),
+  revealMediaDownloadTask: id => ipcRenderer.invoke(channel.download.reveal, id),
+  retryMediaDownloadTask: (id, audioFormat) => ipcRenderer.invoke(channel.download.retry, id, audioFormat),
   // 取消文件下载任务
   cancelMediaDownloadTask: id => ipcRenderer.invoke(channel.download.cancel, id),
   // 监听文件下载任务状态变化

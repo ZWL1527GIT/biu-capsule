@@ -27,6 +27,8 @@ interface Props {
   upMid?: number;
   onPress?: () => void;
   coverPlayLabel?: string;
+  titlePlay?: boolean;
+  selectionControl?: ReactNode;
   playCount?: number;
   duration?: number | string;
   index?: number;
@@ -48,6 +50,8 @@ const MusicListItem = ({
   onMenuAction,
   onPress,
   coverPlayLabel,
+  titlePlay,
+  selectionControl,
   playCount,
   duration,
   index,
@@ -64,15 +68,21 @@ const MusicListItem = ({
 
   const gridCols = getMusicListItemGrid(isCompact, hidePubTime);
 
+  const titleContent = titlePlay && onPress ? (
+    <button type="button" data-recommend-title-play className="block w-full min-w-0 truncate text-left hover:underline"
+      onClick={event => { event.stopPropagation(); if (event.detail <= 1) onPress(); }}
+      onDoubleClick={event => event.stopPropagation()}>{title}</button>
+  ) : title;
+
   const content = (
         <div className={clx("grid w-full items-center gap-4", gridCols)}>
           {/* 1. 序号 */}
-          <div className="text-foreground-500 min-w-8 text-center text-xs tabular-nums">{index}</div>
+          <div className="text-foreground-500 min-w-8 text-center text-xs tabular-nums">{selectionControl ?? index}</div>
 
           {/* 2. 音乐信息 */}
           {isCompact ? (
             <div className="min-w-0 truncate text-left">
-              <span className={clx("truncate", { "text-primary": isPlay })}>{title}</span>
+              <span className={clx("truncate", { "text-primary": isPlay })}>{titleContent}</span>
             </div>
           ) : (
             <div className="flex min-w-0 items-center overflow-hidden">
@@ -87,7 +97,7 @@ const MusicListItem = ({
                   params="672w_378h_1c.avif"
                 />
                 {coverPlayLabel && onPress ? (
-                  <button type="button" data-search-cover-play aria-label={coverPlayLabel} title={coverPlayLabel}
+                  <button type="button" data-search-cover-play data-recommend-cover-play={titlePlay || undefined} aria-label={coverPlayLabel} title={coverPlayLabel}
                     className="absolute inset-0 z-20 flex cursor-pointer items-center justify-center rounded-md bg-black/35 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary"
                     onClick={event => { event.stopPropagation(); if (event.detail <= 1) onPress(); }}
                     onDoubleClick={event => event.stopPropagation()}>
@@ -103,7 +113,7 @@ const MusicListItem = ({
                 )}
               </div>
               <div className="ml-2 flex min-w-0 flex-col items-start justify-center space-y-1">
-                <span className={clx("w-full truncate text-left text-base", { "text-primary": isPlay })}>{title}</span>
+                <span className={clx("w-full truncate text-left text-base", { "text-primary": isPlay })}>{titleContent}</span>
                 {Boolean(upName) && (
                   <span
                     className={clx("text-foreground-500 w-fit truncate text-sm", {
@@ -164,11 +174,11 @@ const MusicListItem = ({
   );
   return (
     <ContextMenu items={menus} onAction={onMenuAction}>
-      {coverPlayLabel && !isCompact ? (
+      {(coverPlayLabel && !isCompact) || titlePlay || selectionControl ? (
         <div className={clx("group flex w-full items-center justify-between rounded-md p-2",
           isPlay ? "bg-primary/15" : "hover:bg-default-100")}
           onDoubleClick={event => {
-            if (event.target instanceof Element && event.target.closest("button,a,[data-no-row-play]")) return;
+            if (event.target instanceof Element && event.target.closest("button,a,input,[data-no-row-play]")) return;
             onPress?.();
           }}>
           {content}

@@ -71,7 +71,7 @@ const DownloadActions = ({ data }: Props) => {
   const actions = [
     {
       key: "open",
-      label: "打开文件",
+      label: "定位文件",
       icon: data.outputFileType === "audio" ? <RiFileMusicLine size={18} /> : <RiFileVideoLine size={18} />,
       show: data.status === "completed",
       onPress: async () => {
@@ -81,7 +81,7 @@ const DownloadActions = ({ data }: Props) => {
         }
 
         try {
-          await window.electron.showFileInFolder(data.savePath);
+          await window.electron.revealMediaDownloadTask(data.id);
         } catch (err) {
           addToast({ title: `${err instanceof Error ? err.message : String(err)}`, color: "danger" });
         }

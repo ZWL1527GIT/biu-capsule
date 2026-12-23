@@ -17,19 +17,19 @@ export function parseSmtcSessions(input: unknown): SmtcSession[] {
   const counts = new Map<string, number>();
   const unique = new Map<string, SmtcSession>();
   for (const entry of input) {
-    if (!entry || typeof entry !== "object" || typeof entry.sourceId !== "string") continue;
+    if (!entry || typeof entry !== "object" || !("sourceId" in entry) || typeof entry.sourceId !== "string") continue;
     const sourceId = entry.sourceId.trim();
     if (!sourceId || /(?:^|[^a-z0-9])biu(?:$|[^a-z0-9])|^(?:electron|electron\.exe)$/i.test(sourceId)) continue;
     const key = sourceId.toLowerCase();
     counts.set(key, (counts.get(key) ?? 0) + 1);
-    if (typeof entry.title !== "string" || !entry.title.trim()) continue;
+    if (!("title" in entry) || typeof entry.title !== "string" || !entry.title.trim()) continue;
     const seconds = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, n) : 0;
     unique.set(key, {
       sourceId, title: entry.title.trim(),
-      artist: typeof entry.artist === "string" ? entry.artist.trim() : "",
-      status: typeof entry.status === "string" ? entry.status.toLowerCase() : "unknown",
-      isCurrent: entry.isCurrent === true,
-      position: seconds(entry.position), duration: seconds(entry.duration),
+      artist: "artist" in entry && typeof entry.artist === "string" ? entry.artist.trim() : "",
+      status: "status" in entry && typeof entry.status === "string" ? entry.status.toLowerCase() : "unknown",
+      isCurrent: "isCurrent" in entry && entry.isCurrent === true,
+      position: seconds("position" in entry ? entry.position : undefined), duration: seconds("duration" in entry ? entry.duration : undefined),
     });
   }
   // GSMTC exposes a source identity, not a stable identifier for individual tabs.

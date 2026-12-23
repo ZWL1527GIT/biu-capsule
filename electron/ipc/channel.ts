@@ -29,6 +29,7 @@ export const channel = {
     resume: "download:resume",
     cancel: "download:cancel",
     retry: "download:retry",
+    reveal: "download:reveal",
     sync: "download:sync",
     clear: "download:clear",
   },
@@ -75,12 +76,14 @@ export const channel = {
   },
   localMusic: {
     scan: "local-music:scan",
+    duplicates: "local-music:duplicates",
     deleteFile: "local-music:delete-file",
   },
   window: {
     toggleMini: "window:toggle-mini",
     taskbarInlineStatus: "window:taskbar-inline-status",
     capsuleClickThrough: "window:capsule-click-through",
+    capsuleBackupWidth: "window:capsule-backup-width",
     capsuleDrag: "window:capsule-drag",
     capsuleDetails: "window:capsule-details",
     toggleCompanion: "window:toggle-companion",

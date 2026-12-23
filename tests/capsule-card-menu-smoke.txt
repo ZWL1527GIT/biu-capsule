@@ -1,0 +1,332 @@
+
+    phase = "capsule lyric click and native context menu";
+    const lyricPoint = await until(() => execute(capsuleAgain, () => {
+      const lyric=document.querySelector('.taskbar-capsule-lyric');
+      if (!lyric) return false;
+      const rect=lyric.getBoundingClientRect();
+      return {x:Math.round(rect.x+rect.width/2), y:Math.round(rect.y+rect.height/2)};
+    }), "capsule lyric row");
+    const {Menu}=await import('electron');
+    const originalPopup=Menu.prototype.popup;
+    let capturedMenu;
+    Menu.prototype.popup=function(options){
+      if(options?.window===capsuleAgain) {capturedMenu=this;return;}
+      return originalPopup.call(this,options);
+    };
+    try {
+      capsuleAgain.webContents.debugger.attach('1.3');
+      const mouse=(type,button,buttons)=>capsuleAgain.webContents.debugger.sendCommand('Input.dispatchMouseEvent',
+        {type,...lyricPoint,button,buttons,clickCount:1});
+      await mouse('mouseMoved','none',0);
+      await mouse('mousePressed','left',1);
+      await mouse('mouseReleased','left',0);
+      await wait(300);
+      assert.equal(windows().length,2,"left click must not open another window");
+      assert.equal(await execute(capsuleAgain,()=>!!document.querySelector('.taskbar-capsule-expand')),false);
+      await mouse('mousePressed','right',2);
+      await mouse('mouseReleased','right',0);
+      await until(()=>capturedMenu, 'right-click routes real context-menu event');
+      const action=capturedMenu.items.find(item=>item.label==='打开桌面歌词卡片');
+      assert.ok(action,'native menu contains open desktop lyrics action');
+      action.click(action,capsuleAgain,{});
+      const cardAgain=await pick('desktop-card');
+      assert.equal(cardAgain.isVisible(),false);
+      steps.push('Chromium left click on capsule lyric opens nothing; right click generates native menu and its real action opens desktop lyrics');
+    } finally {
+      capsuleAgain.webContents.debugger.detach();
+      Menu.prototype.popup=originalPopup;
+    }
+
+    phase = "main capsule settings and mouse recovery";
+    await execute(main,()=>{window.location.hash="/settings"});
+    await until(()=>execute(main,()=>{
+      const tab=[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent==='歌词胶囊');
+      if(!tab)return false;tab.click();return true;
+    }), 'fixed capsule settings tab');
+    await until(()=>execute(main,()=>!!document.querySelector('section[aria-label="歌词胶囊设置"]')), 'capsule setting panel rendered');
+    const Checkbox='section[aria-label="歌词胶囊设置"] input[type="checkbox"]';
+    const {BrowserWindow:NativeWindow}=await import('electron');
+    const actualIgnore=NativeWindow.prototype.setIgnoreMouseEvents;
+    const calls=[];
+    NativeWindow.prototype.setIgnoreMouseEvents=function(value,...args) {
+      if(this===capsuleAgain) calls.push(value);
+      return actualIgnore.call(this,value,...args);
+    };
+    try {
+      assert.equal(await execute(main,q=>document.querySelector(q).checked,Checkbox),false);
+      await click(main,Checkbox);
+      await until(()=>calls.at(-1)===true && execute(capsuleAgain,()=>document.querySelector('.taskbar-capsule').dataset.clickThrough==='true'),'native click-through on');
+      await click(main,Checkbox);
+      await until(()=>calls.at(-1)===false && execute(capsuleAgain,()=>document.querySelector('.taskbar-capsule').dataset.clickThrough==='false'),'native click-through off');
+      const trayAction=globalThis.__biuTrayMenu?.items.find(i=>i.label.includes('恢复歌词胶囊鼠标操作'));
+      assert.ok(trayAction,'tray recovery item missing');
+      await click(main,Checkbox);
+      await until(()=>calls.at(-1)===true,'re-enable for tray recovery');
+      trayAction.click(trayAction,main,{});
+      await until(()=>calls.at(-1)===false,'tray restored mouse');
+      await until(()=>execute(main,q=>!document.querySelector(q).checked,Checkbox),'tray restored visible setting');
+      await execute(main,()=>{
+        const el=document.querySelector('input[aria-label="胶囊歌词颜色"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'#ffe0a3');
+        el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+      });
+      await until(()=>execute(capsuleAgain,()=>getComputedStyle(document.querySelector('.taskbar-capsule-lyric')).color==='rgb(255, 224, 163)'),'cross-window live lyric color');
+      await execute(main,()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='恢复默认外观').click());
+      await until(()=>execute(capsuleAgain,()=>getComputedStyle(document.querySelector('.taskbar-capsule-lyric')).color==='rgb(245, 245, 247)'),'live default color restored');
+      steps.push('Fixed main settings tab applies live preview to capsule; native mouse ignoring recovers through both settings and real tray action');
+    } finally {NativeWindow.prototype.setIgnoreMouseEvents=actualIgnore;}
+    phase = "native width handle and 16 CJK minimum";
+    await execute(capsuleAgain, () => document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
+    await until(()=>Math.abs(capsuleAgain.getBounds().height-122)<=4,'expanded for width');
+    const resizePoint=await execute(capsuleAgain,()=>{
+      const r=document.querySelector('.taskbar-capsule-resize').getBoundingClientRect();
+      return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
+    });
+    capsuleAgain.webContents.debugger.attach('1.3');
+    try {
+      const send=(type,x,buttons)=>capsuleAgain.webContents.debugger.sendCommand('Input.dispatchMouseEvent',
+        {type,x,y:resizePoint.y,button:'left',buttons,clickCount:1});
+      await send('mousePressed',resizePoint.x,1);
+      await send('mouseMoved',resizePoint.x-110,1);
+      await until(()=>Math.abs(capsuleAgain.getBounds().width-340)<=3,'minimum native width');
+      await send('mouseReleased',resizePoint.x-110,0);
+      const {readFileSync}=await import('node:fs');
+      await until(()=>Math.abs(JSON.parse(readFileSync(app.getPath('userData')+'/companion-windows.json')).capsule.width-340)<=3,'width stored');
+      const measured=await execute(capsuleAgain,()=>{
+        const node=document.querySelector('.taskbar-capsule-lyric > span');
+        const ctx=document.createElement('canvas').getContext('2d');
+        ctx.font=getComputedStyle(node).font;
+        return {width:ctx.measureText('一二三四五六').width,available:node.clientWidth};
+      });
+      assert.ok(measured.width<=measured.available,JSON.stringify(measured));
+      steps.push('Chromium pointer dragged native width to minimum, saved it and retained 16 CJK characters');
+    } finally {capsuleAgain.webContents.debugger.detach();}
+
+    phase = "main fullscreen complete lyrics";
+    await execute(main,()=>{
+      localStorage.setItem('play-list-store',JSON.stringify({version:0,state:{
+        playId:'read-smoke',list:[{id:'read-smoke',bvid:'BVSMOKE',cid:'42',type:'video',title:'Reading Smoke',duration:100}],duration:100
+      }}));
+      localStorage.setItem('play-current-time','1.5');
+      window.location.hash="/";
+    });
+    const reloaded=new Promise(resolve=>main.webContents.once("did-finish-load",resolve));
+    main.webContents.reload();
+    await reloaded;
+    await until(()=>click(main,'[data-id="full-screen-player-open"]'),'real fullscreen player button',10000);
+    const fullLyrics='[aria-label="完整歌词"]';
+    await until(()=>execute(main,q=>document.querySelectorAll(q+' [data-lyric-index]').length>=2,fullLyrics),'real fullscreen renders cached complete lyrics',10000);
+    await execute(main,q=>document.querySelector(q).dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:80})),fullLyrics);
+    await until(()=>execute(main,q=>document.querySelector(q).dataset.following==='false',fullLyrics),'manual browsing pauses following');
+    assert.equal(await execute(main,q=>!!document.querySelector(q+' [aria-current="true"]'),fullLyrics),true);
+    await execute(main,()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='回到当前歌词').click());
+    await until(()=>execute(main,q=>document.querySelector(q).dataset.following==='true',fullLyrics),'return to current lyrics resumes follow');
+    await execute(main,q=>document.querySelector(q).dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:80})),fullLyrics);
+    await until(()=>execute(main,q=>document.querySelector(q).dataset.following==='false',fullLyrics),'manual follow paused again');
+    await click(main,'[data-lyric-index="1"] button');
+    await until(()=>execute(main,q=>document.querySelector(q).dataset.following==='true' &&
+      document.querySelector(q+' [data-lyric-index="1"]').getAttribute('aria-current')==='true',fullLyrics),'explicit line play seeks and resumes follow');
+    steps.push('Real fullscreen player loads complete cached lyrics; manual browsing pauses while highlights stay; return button resumes');
+
+    phase = "real search queues next without changing current";
+    await execute(main,()=>{
+      const fixture=[
+        {id:'queue-picked',bvid:'BVQueueFixture',title:'Previously queued copy',cover:'https://api.bilibili.com/biu-v17-cover.svg',audioUrl:'https://api.bilibili.com/biu-offline-smoke.wav?deadline=2147483647'},
+        {id:'queue-active',bvid:'BVSMOKE',title:'Keep Current'},
+        {id:'queue-later',bvid:'BVLaterFixture',title:'Later'}
+      ].map(x=>({...x,type:'mv',cid:'42',duration:100}));
+      localStorage.setItem('play-list-store',JSON.stringify({version:0,state:{playId:'queue-active',list:fixture,duration:100}}));
+      window.location.hash="/";
+    });
+    const queueReloaded=new Promise(resolve=>main.webContents.once("did-finish-load",resolve));
+    main.webContents.reload();
+    await queueReloaded;
+    await until(()=>execute(main,()=>{
+      const input=document.querySelector('input[placeholder="搜索"]');
+      if(!input) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Biu queue fixture');
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      return true;
+    }), 'search toolbar input',10000);
+    const resultTitle=await until(()=>execute(main,()=>{
+      if(location.hash!=='#/search')return false;
+      const item=[...document.querySelectorAll('span')].find(e=>e.textContent==='Biu Queue Fixture Result' &&
+        e.closest('.group') && e.getBoundingClientRect().width>0 && e.getBoundingClientRect().height>0);
+      if(!item)return false;
+      const row=item.closest('.group');
+      const operation=row.querySelector('button[aria-label="操作菜单"]');
+      if(operation) operation.click();
+      else {
+        const r=item.getBoundingClientRect();
+        item.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.x+10,clientY:r.y+5}));
+      }
+      return true;
+    }), 'offline fixture result from real search',12000);
+    assert.equal(resultTitle,true);
+    await wait(250);
+    const menuSnapshot=await execute(main,()=>({items:[...document.querySelectorAll('[role="option"],[role="menuitem"],[data-key]')].map(e=>({role:e.getAttribute('role'),key:e.dataset.key,text:e.textContent.trim().slice(0,40)})),body:document.body.innerText.slice(-1000)}));
+    ;(await import('node:fs')).writeFileSync(app.getPath('userData')+'/search-smoke-menu.json',JSON.stringify(menuSnapshot,null,2));
+    await until(()=>execute(main,()=>{
+      const option=document.querySelector('[data-key="play-next"]') ||
+        [...document.querySelectorAll('[role="option"],[role="menuitem"]')].find(e=>e.textContent.includes('下一首播放'));
+      if(!option)return false;
+      option.click();
+      return true;
+    }), 'existing search context action');
+    await until(()=>execute(main,()=>{
+      const value=JSON.parse(localStorage.getItem('play-list-store')).state;
+      return value.playId==='queue-active' && value.nextId==='queue-picked' && value.list.map(i=>i.id).join(',')==='queue-active,queue-picked,queue-later' &&
+        document.body.textContent.includes('已设为下一首，当前播放不受影响');
+    }), 'queue order, unchanged playback and success feedback');
+    steps.push('Actual search result context menu reprioritizes the existing queue item, keeps current playback and reports confirmed success');
+
+    phase = "single cover click starts decoded audio and main progress remains below lyrics";
+    await execute(main,async()=>{
+      const old=await window.electron.getStore("lyrics-cache");
+      await window.electron.setStore("lyrics-cache",{...old,"BVQueueFixture-42":{lyrics:"[00:00.000]Biu v12 fixture lyric"}});
+    });
+    const cover=await until(()=>execute(main,()=>{
+      const el=document.querySelector('button[data-search-cover-play][aria-label="播放：Biu Queue Fixture Result"]');
+      if(!el)return false; const r=el.getBoundingClientRect();
+      return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
+    }),'search cover play button');
+    await execute(main,()=>{
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(...args){window.__biuLastAudio=this;return play.apply(this,args);};
+    });
+    main.webContents.debugger.attach('1.3');
+    const mainMouse=(type,x,y,buttons)=>main.webContents.debugger.sendCommand('Input.dispatchMouseEvent',
+      {type,x,y,button:buttons || type==='mouseReleased'?'left':'none',buttons,clickCount:1});
+    try {
+      await mainMouse('mouseMoved',cover.x,cover.y,0);
+      await mainMouse('mousePressed',cover.x,cover.y,1);
+      await mainMouse('mouseReleased',cover.x,cover.y,0);
+      await until(()=>execute(main,()=>{
+        const state=JSON.parse(localStorage.getItem('play-list-store')).state;
+        return state.playId==='queue-picked' && navigator.mediaSession.playbackState==='playing';
+      }), 'one physical pointer click reaches playing media state',10000);
+      const played=await until(()=>execute(main,()=>{
+        const audio=window.__biuLastAudio;
+        return !!audio && !audio.paused && audio.currentTime>0.2 && audio.duration===45;
+      }), 'decoded audio clock actually advances');
+      assert.equal(played,true);
+      const positions=await until(()=>execute(main,()=>{
+        const title=document.querySelector('span[title="Previously queued copy"]');
+        const lyric=document.querySelector('div[title="Biu v12 fixture lyric"]');
+        const track=lyric?.parentElement?.querySelector('[data-slot="track"]');
+        if(!title || !lyric || !track)return false;
+        const r=track.getBoundingClientRect();
+        return {titleY:title.getBoundingClientRect().top,lyricY:lyric.getBoundingClientRect().top,
+          trackY:r.top,x:r.x,w:r.width,y:Math.round(r.y+r.height/2)};
+      }), 'title lyric and track rectangles');
+      assert.ok(positions.titleY<positions.lyricY && positions.lyricY<positions.trackY,JSON.stringify(positions));
+      const hit=(frac)=>Math.round(positions.x+positions.w*frac);
+      const valueBetween=(min,max)=>execute(main,([lo,hi])=>{
+        const value=window.__biuLastAudio?.currentTime;
+        return value>=lo && value<=hi;
+      },[min,max]);
+      await mainMouse('mousePressed',hit(0.31),positions.y,1);
+      await mainMouse('mouseReleased',hit(0.31),positions.y,0);
+      await until(()=>valueBetween(11,17),'clicked progress position seek');
+      await mainMouse('mouseMoved',hit(0.36),positions.y,0);
+      await mainMouse('mousePressed',hit(0.36),positions.y,1);
+      for (const frac of [0.45,0.53,0.62,0.72]) {
+        await wait(50);
+        await mainMouse('mouseMoved',hit(frac),positions.y,1);
+      }
+      await until(()=>valueBetween(28,38),'dragged progress updates while pointer is held');
+      await mainMouse('mouseReleased',hit(0.72),positions.y,0);
+      steps.push('One search cover click starts actual offline audio; main title/lyric/progress order correct; click and drag seek both work');
+      // Earlier fixture reloads reset main's broadcast subscription. Open through the actual
+      // toolbar again so the current main renderer initializes its companion bridge.
+      const capsuleButton='button[title="打开或关闭任务栏胶囊"]';
+      await until(()=>click(main,capsuleButton),'close old fixture capsule');
+      await until(()=>capsuleAgain.isDestroyed(),'old capsule closed');
+      await until(()=>click(main,capsuleButton),'open capsule from freshly loaded main');
+      const liveCapsule=await pick("taskbar-capsule");
+      await execute(liveCapsule,()=>document.querySelector('section.taskbar-capsule').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
+      const inline=await until(()=>execute(liveCapsule,()=>{
+        const slider=document.querySelector('.taskbar-capsule-progress');
+        if(!slider || slider.max!=='45')return false;
+        const r=slider.getBoundingClientRect();
+        return {x:Math.round(r.x+r.width*.20),y:Math.round(r.y+r.height/2)};
+      }),'actual decoded duration reached capsule slider');
+      liveCapsule.webContents.debugger.attach('1.3');
+      try {
+        for(const [type,buttons] of [['mousePressed',1],['mouseReleased',0]]) {
+          await liveCapsule.webContents.debugger.sendCommand('Input.dispatchMouseEvent',
+            {type,...inline,button:'left',buttons,clickCount:1});
+        }
+        await until(()=>valueBetween(6,13),'inline capsule seek updated the actual audio clock');
+        steps.push('Clicking the inline capsule seek guide updates the real decoded audio position');
+      } finally {liveCapsule.webContents.debugger.detach();}
+
+    } finally {main.webContents.debugger.detach();}
+
+    phase = "Windows taskbar inline actual safe gap";
+    assert.equal(windows().filter(w=>w.webContents.getURL().includes('inline=1')).length,0);
+    await execute(main,()=>{window.location.hash='/settings'});
+    await until(()=>execute(main,()=>{
+      const tab=[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent==='歌词胶囊');
+      if(!tab)return false;tab.click();return true;
+    }),'settings opens taskbar experiment');
+    const inlineToggle=()=>execute(main,()=>{
+      const button=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('任务栏内歌词') && b.getAttribute('aria-pressed')!==null);
+      if(!button)return false;button.click();return true;
+    });
+    await until(inlineToggle,'taskbar experiment opens from Biu settings');
+    const inlineWindow=await until(()=>windows().find(w=>w.webContents.getURL().includes('inline=1')),'independent inline browser window');
+    const {screen}=await import('electron');
+    const primary=screen.getPrimaryDisplay();
+    const placed=await until(()=>{
+      const b=inlineWindow.getBounds();
+      // Electron rounds the two physical edges separately at fractional DPI.
+      const expected=globalThis.__biuTaskbarEvidence?.bounds;
+      return expected && ["x","y","width","height"].every(key=>Math.abs(b[key]-expected[key])<=2) && b;
+    },'native inline bounds reach detected taskbar not work area edge',12000);
+    const px=screen.dipToScreenPoint({x:placed.x,y:placed.y});
+    const right=screen.dipToScreenPoint({x:placed.x+placed.width,y:placed.y+placed.height});
+    const evidence=globalThis.__biuTaskbarEvidence;
+    assert.ok(evidence?.snapshot && evidence.gap,'real taskbar probe evidence is present');
+    const bar=evidence.snapshot.bar;
+    assert.ok(px.x>=bar.x && px.y>=bar.y && right.x<=bar.x+bar.width && right.y<=bar.y+bar.height);
+    for(const r of evidence.snapshot.occupied)
+      assert.ok(right.x<=r.x-6 || px.x>=r.x+r.width+6 || right.y<=r.y || px.y>=r.y+r.height,
+        JSON.stringify({px,right,r}));
+    await until(()=>execute(main,()=>document.querySelector('[aria-label="任务栏内歌词状态"]')?.textContent?.includes('已开启')),'visible settings status active');
+    await until(()=>execute(inlineWindow,()=>{
+      const row=document.querySelector('.taskbar-inline-lyric');
+      const cover=row?.querySelector('img');
+      return row?.dataset.source==='biu' && row.getAttribute('title')==='Previously queued copy'
+        && row.querySelector('.taskbar-inline-line')?.textContent==='Biu v12 fixture lyric'
+        && cover?.complete && cover.naturalWidth>0;
+    }),'real Biu cover, title and cached timed lyric reach the inline surface');
+    assert.equal(await execute(main,()=>typeof window.electron.taskbarSource),'undefined');
+    assert.equal(await execute(main,()=>document.body.textContent.includes('识别外部播放器')),false);
+    const sample=await execute(inlineWindow,()=>{
+      const row=document.querySelector('.taskbar-inline-lyric'), line=row.querySelector('.taskbar-inline-line'),
+        title=row.getAttribute('title'), cover=row.querySelector('.taskbar-inline-cover');
+      const ctx=document.createElement('canvas').getContext('2d');ctx.font=getComputedStyle(line).font;
+      return {text:ctx.measureText('一二三四五六').width,available:line.clientWidth,
+        gradient:getComputedStyle(row).backgroundImage, radius:getComputedStyle(row).borderRadius,
+        lineFont:parseFloat(getComputedStyle(line).fontSize),titleRows:row.querySelectorAll('.taskbar-inline-title').length, width:row.getBoundingClientRect().width,
+        height:row.getBoundingClientRect().height, coverWidth:cover.getBoundingClientRect().width,
+        progress:parseFloat(row.style.getPropertyValue('--inline-play-progress'))};
+    });
+    assert.ok(sample.available>=sample.text,JSON.stringify(sample));
+    assert.ok(sample.gradient.includes('linear-gradient') && sample.radius==='18px' &&
+      sample.lineFont===12 && sample.titleRows===0 && sample.height===36 && sample.coverWidth===30 && sample.progress>0,
+      JSON.stringify(sample));
+    const shot=await inlineWindow.webContents.capturePage(undefined,{stayHidden:true});
+    assert.ok(!shot.isEmpty());
+    const {writeFileSync:writeBounds}=await import('node:fs');
+    writeBounds(app.getPath('userData')+'/taskbar-inline-bounds.json',JSON.stringify({placed,px,right,primary:primary.bounds,sample,evidence},null,2));
+    writeBounds(app.getPath('userData')+'/taskbar-inline-appearance.png',shot.toPNG());
+    await until(inlineToggle,'close inline window from Biu settings');
+    await until(()=>inlineWindow.isDestroyed(), 'inline mode closed');
+    await until(()=>execute(main,()=>document.querySelector('[aria-label="任务栏内歌词状态"]')?.textContent==='已关闭'),'visible settings status off');
+    steps.push('Biu-only taskbar pill shows actual current cover/lyrics, compact single-line layout and inset progress in verified live UIA gap');
+
+
+

@@ -21,6 +21,8 @@ import { usePlayProgress } from "./play-progress";
 export type PlayDataType = "mv" | "audio";
 
 export interface PlayData {
+  /** Imported legacy reference with no unambiguous part; never guess the first CID. */
+  importNeedsSelection?: boolean;
   id: string;
   /** 视频标题 */
   title: string;
@@ -284,6 +286,7 @@ export const usePlayList = create<State & Action>()(
       const ensureAudioSrcValid = async () => {
         const { playId, list } = get();
         const currentPlayItem = list.find(item => item.id === playId);
+        if (currentPlayItem?.importNeedsSelection) throw new Error("备份缺少准确分集 CID，请补全资料后再播放");
         if (currentPlayItem?.source === "local" && currentPlayItem?.audioUrl) {
           if (audio.src !== currentPlayItem.audioUrl) {
             audio.src = currentPlayItem.audioUrl;
@@ -531,6 +534,7 @@ export const usePlayList = create<State & Action>()(
           }
         },
         togglePlay: async () => {
+          if (get().getPlayItem()?.importNeedsSelection) { toastError("备份缺少准确分集 CID，请补全资料后再播放"); return; }
           if (!get().list?.length) {
             return;
           }
@@ -631,6 +635,9 @@ export const usePlayList = create<State & Action>()(
           });
         },
         playListItem: async (id: string) => {
+          if (get().list.find(item => item.id === id)?.importNeedsSelection) {
+            toastError("备份缺少准确分集 CID，请补全资料后再播放"); return;
+          }
           if (get().playId === id) {
             return;
           }
@@ -1014,6 +1021,7 @@ usePlayList.subscribe(async (state, prevState) => {
     // 切换歌曲
     if (state.playId) {
       const playItem = state.list.find(item => item.id === state.playId);
+      if (playItem?.importNeedsSelection) { toastError("备份缺少准确分集 CID，请补全资料后再播放"); return; }
       if (playItem) {
         if (shouldReportPlayRecord(playItem)) {
           void beginPlayReport(playItem);

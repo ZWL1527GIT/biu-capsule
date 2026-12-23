@@ -1,5 +1,3 @@
-import { useMemo } from "react";
-
 import { Progress } from "@heroui/react";
 import { RiCheckboxCircleLine } from "@remixicon/react";
 
@@ -23,41 +21,37 @@ const StageProgress = ({ data }: Props) => {
     );
   }
 
-  const progressValue = useMemo(() => {
-    if (data.status === "merging" || data.status === "mergePaused") {
-      return data.mergeProgress;
-    }
+  if (data.status === "failed") {
+    return (
+      <div className="text-danger min-w-[180px] space-y-1 text-start text-xs">
+        <p className="font-medium">任务失败，文件未完成</p>
+        {data.error && <p title={data.error} className="line-clamp-2 break-words">{data.error}</p>}
+      </div>
+    );
+  }
 
-    if (data.status === "converting" || data.status === "convertPaused") {
-      return data.convertProgress;
-    }
-
-    return data.downloadProgress;
-  }, [data.downloadProgress, data.status, data.mergeProgress, data.convertProgress]);
+  const progressValue = data.status === "merging" || data.status === "mergePaused"
+    ? data.mergeProgress
+    : data.status === "converting" || data.status === "convertPaused"
+      ? data.convertProgress
+      : data.downloadProgress;
+  const status = StatusDesc[data.status];
 
   return (
     <div className="flex h-full flex-col justify-center space-y-1">
       <Progress
-        aria-label={StatusDesc[data.status]}
-        value={progressValue}
+        aria-label={status}
+        value={progressValue ?? 0}
         maxValue={100}
         showValueLabel={false}
         size="sm"
         radius="md"
         className="w-full"
-        classNames={{
-          indicator: data.status === "failed" ? "bg-danger" : "bg-blue-500",
-        }}
+        classNames={{ indicator: "bg-blue-500" }}
       />
       <div className="flex justify-between space-x-2 text-start text-xs">
-        {data.status === "failed" ? (
-          <p title={data.error} className="text-danger line-clamp-2 break-all">
-            {data.error}
-          </p>
-        ) : (
-          <span className="flex-1 text-nowrap">{StatusDesc[data.status]}</span>
-        )}
-        <span>{progressValue || 0}%</span>
+        <span className="flex-1 text-nowrap">{status}</span>
+        <span>{progressValue ?? 0}%</span>
       </div>
     </div>
   );

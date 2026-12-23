@@ -1,4 +1,6 @@
 import {
+  RiPlayListLine,
+  RiPlayListFill,
   RiDiscLine,
   RiDiscFill,
   RiUserFollowLine,
@@ -16,6 +18,7 @@ import {
 import { type MenuItemProps } from "@/components/menu/menu-item";
 
 export const DefaultMenuList: (MenuItemProps & { needLogin?: boolean })[] = [
+  { title: "歌曲管理", href: "/song-management", icon: RiPlayListLine, activeIcon: RiPlayListFill },
   {
     title: "推荐音乐",
     href: "/",

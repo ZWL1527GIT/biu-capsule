@@ -13,6 +13,7 @@ import MusicRecommend from "./pages/music-recommend";
 import NotFound from "./pages/not-found";
 import Search from "./pages/search";
 import Settings from "./pages/settings";
+import SongManagement from "./pages/song-management";
 import TaskbarCapsule from "./pages/taskbar-capsule";
 import { useCompanionSync } from "./pages/mini-player/use-companion-sync";
 import UserProfile from "./pages/user-profile";
@@ -51,6 +52,10 @@ const routes: RouteObject[] = [
       {
         path: "user/:id",
         element: <UserProfile />,
+      },
+      {
+        path: "song-management",
+        element: <SongManagement />,
       },
       {
         path: "settings",

@@ -18,6 +18,7 @@ interface MusicRecommendListProps {
   onLoadMore: () => void;
   getScrollElement: () => HTMLElement | null;
   onMenuAction: (key: string, item: RecommendItem) => void;
+  selectionControl: (item: RecommendItem) => React.ReactNode;
 }
 
 const MusicRecommendList: React.FC<MusicRecommendListProps> = ({
@@ -27,6 +28,7 @@ const MusicRecommendList: React.FC<MusicRecommendListProps> = ({
   onLoadMore,
   getScrollElement,
   onMenuAction,
+  selectionControl,
 }) => {
   const user = useUser(state => state.user);
   const displayMode = useSettings(state => state.displayMode);
@@ -68,7 +70,10 @@ const MusicRecommendList: React.FC<MusicRecommendListProps> = ({
               upMid={item.authorMid}
               playCount={item.playCount}
               duration={item.duration}
-              onPress={() => handlePress(item)}
+              selectionControl={selectionControl(item)}
+              onPress={item.bvid ? () => handlePress(item) : undefined}
+              coverPlayLabel={item.bvid ? `播放：${item.title}` : undefined}
+              titlePlay={Boolean(item.bvid)}
               menus={getContextMenus({
                 isLogin: user?.isLogin,
               })}

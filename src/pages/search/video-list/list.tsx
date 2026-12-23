@@ -1,5 +1,6 @@
 import React, { useCallback } from "react";
 
+import { Checkbox } from "@heroui/react";
 import { stripHtml } from "@/common/utils/str";
 import { formatSecondsToDate } from "@/common/utils/time";
 import { formatUrlProtocol } from "@/common/utils/url";
@@ -13,6 +14,8 @@ import { useSettings } from "@/store/settings";
 import { getContextMenus } from "./menu";
 
 interface ListProps {
+  selected: Set<string>;
+  onToggle: (id: string, checked: boolean) => void;
   items: SearchVideoItem[];
   getScrollElement: () => HTMLElement | null;
   onMenuAction: (key: string, item: SearchVideoItem) => void;
@@ -21,7 +24,7 @@ interface ListProps {
   onLoadMore: () => void;
 }
 
-const List: React.FC<ListProps> = ({ items, getScrollElement, onMenuAction, loading, hasMore, onLoadMore }) => {
+const List: React.FC<ListProps> = ({ selected, onToggle, items, getScrollElement, onMenuAction, loading, hasMore, onLoadMore }) => {
   const displayMode = useSettings(state => state.displayMode);
   const isCompact = displayMode === "compact";
 
@@ -49,6 +52,7 @@ const List: React.FC<ListProps> = ({ items, getScrollElement, onMenuAction, load
         renderItem={(item, index) => {
           return (
             <MusicListItem
+              selectionControl={<Checkbox size="sm" aria-label={`选择搜索结果 ${stripHtml(item.title)}`} isSelected={selected.has(item.bvid)} onValueChange={checked=>onToggle(item.bvid,checked)} onClick={event=>event.stopPropagation()} />}
               key={item.aid}
               index={index + 1}
               title={<span dangerouslySetInnerHTML={{ __html: item.title }} />}

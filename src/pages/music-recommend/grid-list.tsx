@@ -16,6 +16,7 @@ interface MusicRecommendGridListProps {
   onLoadMore: () => void;
   getScrollElement: () => HTMLElement | null;
   onMenuAction: (key: string, item: RecommendItem) => void;
+  selectionControl: (item: RecommendItem) => React.ReactNode;
 }
 
 const MusicRecommendGridList: React.FC<MusicRecommendGridListProps> = ({
@@ -25,14 +26,16 @@ const MusicRecommendGridList: React.FC<MusicRecommendGridListProps> = ({
   onLoadMore,
   getScrollElement,
   onMenuAction,
+  selectionControl,
 }) => {
   const user = useUser(state => state.user);
 
   const renderGridItem = useCallback(
     (item: RecommendItem) => {
       return (
+        <div className="relative h-full" key={item.id}>
+        <div className="absolute top-2 left-2 z-50 rounded bg-background/85 p-1">{selectionControl(item)}</div>
         <MusicCard
-          key={item.id}
           title={item.title}
           cover={item.cover}
           playCount={item.playCount}
@@ -45,6 +48,7 @@ const MusicRecommendGridList: React.FC<MusicRecommendGridListProps> = ({
           onMenuAction={key => {
             onMenuAction(key, item);
           }}
+          coverPlayLabel={item.bvid ? `播放：${item.title}` : undefined}
           onPress={() => {
             if (!item.bvid) return;
             usePlayList.getState().play({
@@ -57,9 +61,10 @@ const MusicRecommendGridList: React.FC<MusicRecommendGridListProps> = ({
             });
           }}
         />
+        </div>
       );
     },
-    [onMenuAction, user?.isLogin],
+    [onMenuAction, selectionControl, user?.isLogin],
   );
 
   return (

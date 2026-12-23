@@ -41,6 +41,17 @@ export function capsuleClickThrough(next?: boolean) {
   }
   return runtimeClickThrough ?? placement?.clickThrough ?? false;
 }
+export function capsuleBackupWidth(width?: number) {
+  const placement = settings.get("capsule");
+  if (width === undefined) {
+    const saved = placement?.width ?? 360;
+    return Number.isInteger(saved) && saved >= 340 && saved <= 900 ? saved : 360;
+  }
+  settings.set("capsule", { ...placement, width });
+  const window = getCompanion("taskbar-capsule");
+  if (window) window.setBounds(capsuleBounds(capsuleDisplay(screen.getDisplayMatching(window.getBounds()))));
+  return width;
+}
 let dragOrigin: Electron.Rectangle | undefined;
 
 export function dragCapsule(phase: "start" | "move" | "end", dx: number, dy: number, resize = false) {
@@ -247,14 +258,18 @@ export function toggleCompanion(kind: CompanionKind, mainWindow: BrowserWindow) 
       stateOfInline = window.isVisible() || process.argv.includes("--biu-offline-smoke") ? "active" : "not-visible";
     });
     const stale=setInterval(()=>{if(previous && Date.now()-validAt>2000){stateOfInline="timeout";hide();}},250);
-    for(const event of ["display-added","display-removed","display-metrics-changed"] as const) screen.on(event,hide);
+    screen.on("display-added", hide);
+    screen.on("display-removed", hide);
+    screen.on("display-metrics-changed", hide);
     const notifyTheme = () => window.webContents.send("window:taskbar-theme", nativeTheme.shouldUseDarkColorsForSystemIntegratedUI);
       nativeTheme.on("updated", notifyTheme);
       window.once("ready-to-show",() => { ready=true; notifyTheme(); });
     window.once("closed",() => {
       stateOfInline = "off"; stop();clearInterval(stale);
       nativeTheme.removeListener("updated", notifyTheme);
-        for(const event of ["display-added","display-removed","display-metrics-changed"] as const) screen.removeListener(event,hide);
+      screen.removeListener("display-added", hide);
+      screen.removeListener("display-removed", hide);
+      screen.removeListener("display-metrics-changed", hide);
       windows.delete(kind);
     });
     void window.loadFile(path.resolve(directory, "../dist/web/index.html"), { query:{inline:"1", taskbarDark:String(nativeTheme.shouldUseDarkColorsForSystemIntegratedUI)},hash:"taskbar-capsule" })

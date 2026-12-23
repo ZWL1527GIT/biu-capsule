@@ -127,7 +127,7 @@ describe("taskbar capsule view", () => {
 
   it("adjusts only lyrics, persists the choice and resets it", () => {
     act(() => root.render(<CapsuleView title="track" isPlaying {...commands} />));
-    act(() => [...container.querySelectorAll("button")].find(item => item.textContent === "外观")!.click());
+    act(() => Array.from(container.querySelectorAll("button")).find(item => item.textContent === "外观")!.click());
     act(() => button("放大歌词").click());
     expect(localStorage.getItem("biu-capsule-font-size")).toBe("20");
     expect(container.querySelector("section")!.style.getPropertyValue("--capsule-lyric-size")).toBe("20px");

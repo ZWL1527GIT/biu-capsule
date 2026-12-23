@@ -1,5 +1,6 @@
 import React, { useCallback } from "react";
 
+import { Checkbox } from "@heroui/react";
 import { stripHtml } from "@/common/utils/str";
 import MusicCard from "@/components/music-card";
 import VirtualGridPageList from "@/components/virtual-grid-page-list";
@@ -9,6 +10,8 @@ import { usePlayList } from "@/store/play-list";
 import { getContextMenus } from "./menu";
 
 interface GridListProps {
+  selected: Set<string>;
+  onToggle: (id: string, checked: boolean) => void;
   items: SearchVideoItem[];
   getScrollElement: () => HTMLElement | null;
   onMenuAction: (key: string, item: SearchVideoItem) => void;
@@ -17,10 +20,12 @@ interface GridListProps {
   onLoadMore: () => void;
 }
 
-const GridList: React.FC<GridListProps> = ({ items, getScrollElement, onMenuAction, loading, hasMore, onLoadMore }) => {
+const GridList: React.FC<GridListProps> = ({ selected, onToggle, items, getScrollElement, onMenuAction, loading, hasMore, onLoadMore }) => {
   const renderGridItem = useCallback(
     (item: SearchVideoItem) => {
       return (
+        <div>
+          <Checkbox size="sm" aria-label={`选择搜索结果 ${stripHtml(item.title)}`} isSelected={selected.has(item.bvid)} onValueChange={checked=>onToggle(item.bvid,checked)} onClick={event=>event.stopPropagation()} />
         <MusicCard
           key={item.aid}
           title={<span dangerouslySetInnerHTML={{ __html: item.title }} />}
@@ -45,9 +50,10 @@ const GridList: React.FC<GridListProps> = ({ items, getScrollElement, onMenuActi
             });
           }}
         />
+        </div>
       );
     },
-    [onMenuAction],
+    [onMenuAction, selected, onToggle],
   );
 
   return (

@@ -24,11 +24,13 @@ export const SyncedLyric = ({ bvid, aid, cid, variant = "flat", revision = 0, fa
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(Boolean(cid));
+  const [failed, setFailed] = useState(false);
   const [cacheEntry, setCacheEntry] = useState<LyricCacheEntry>();
 
   useEffect(() => {
     let canceled = false;
     setLyrics([]);
+    setFailed(false);
     setOffset(0);
     setCacheEntry(undefined);
 
@@ -39,7 +41,7 @@ export const SyncedLyric = ({ bvid, aid, cid, variant = "flat", revision = 0, fa
 
     const load = async () => {
       try {
-        const store = await window.electron.getStore(StoreNameMap.LyricsCache);
+        const store = await window.electron.getStore(StoreNameMap.LyricsCache).catch(() => null);
         const cached = store && typeof store === "object" ? store[`${bvid}-${cid}`] : null;
         if (canceled) return;
 
@@ -60,7 +62,7 @@ export const SyncedLyric = ({ bvid, aid, cid, variant = "flat", revision = 0, fa
         if (canceled) return;
         if (body?.length) setLyrics(body);
       } catch {
-        // 歌词加载失败时保持空，不影响播放
+        if (!canceled) setFailed(true);
       } finally {
         if (!canceled) setLoading(false);
       }
@@ -82,6 +84,7 @@ export const SyncedLyric = ({ bvid, aid, cid, variant = "flat", revision = 0, fa
   }, [currentTime, lyrics, offset]);
 
   const translation = useMemo(() => readLyricPreferences(cacheEntry).displayMode === "bilingual" ? translatedLine(cacheEntry, activeText?.time) : "", [cacheEntry, activeText?.time]);
+  if (failed) return <span role="status" className="text-xs opacity-70">歌词加载失败</span>;
   if (variant === "3d")
     return <div className="w-full"><TimedLyrics3D lines={lyrics} currentTime={currentTime} offsetMs={offset} className="text-primary w-full" />{translation && <div className="truncate text-center text-xs opacity-70" title={translation}>{translation}</div>}</div>;
 

@@ -3,6 +3,7 @@ import { getWebPlayerInfo, type WebPlayerParams } from "@/service/web-player";
 
 export async function getLyricsByBili(params: WebPlayerParams) {
   const res = await getWebPlayerInfo(params);
+  if (!res || res.code !== 0) throw new Error("Subtitle request failed");
   const subTitleUrl =
     res?.data?.subtitle?.subtitles?.[0]?.subtitle_url || res?.data?.subtitle?.subtitles?.[0]?.subtitle_url_v2;
 

@@ -38,6 +38,8 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
   const [offset, setOffset] = useState<number>(DEFAULT_OFFSET);
   const [fontSize, setFontSize] = useState<number>(DEFAULT_FONT_SIZE);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [following, setFollowing] = useState(true);
   const { currentTime } = usePlayProgress();
   const currentMs = currentTime * 1000 + offset;
@@ -67,6 +69,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
     setOffset(DEFAULT_OFFSET);
     setFontSize(DEFAULT_FONT_SIZE);
     setFollowing(true);
+    setLoadFailed(false);
     setLyrics([]);
     setTranslatedLyrics([]);
 
@@ -90,16 +93,15 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
       setIsLoading(true);
 
       try {
-        const cached = await tryLoadCachedLyrics();
+        const cached = await tryLoadCachedLyrics().catch(() => null);
         if (canceled) return;
 
         if (cached) {
           setOffset(typeof cached.offset === "number" ? cached.offset : DEFAULT_OFFSET);
           setFontSize(typeof cached.fontSize === "number" ? cached.fontSize : DEFAULT_FONT_SIZE);
-          const hasLyrics = Boolean(cached.lyrics);
-          const hasTranslated = Boolean(cached.tLyrics);
-          if (hasLyrics || hasTranslated) {
-            setLyrics(parseLrc(cached.lyrics));
+          const cachedLines = parseLrc(cached.lyrics);
+          if (cachedLines.length) {
+            setLyrics(cachedLines);
             setTranslatedLyrics(parseLrc(cached.tLyrics));
             return;
           }
@@ -128,6 +130,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
         setTranslatedLyrics([]);
       } catch {
         if (canceled) return;
+        setLoadFailed(true);
         setLyrics([]);
         setTranslatedLyrics([]);
       } finally {
@@ -142,7 +145,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
     return () => {
       canceled = true;
     };
-  }, [parseLrc, playId, tryLoadCachedLyrics]);
+  }, [parseLrc, playId, tryLoadCachedLyrics, retry]);
 
   const translationMap = useMemo(() => {
     if (!translatedLyrics?.length) return new Map<number, string>();
@@ -397,10 +400,12 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
             </div>
           ) : (
             <div className="text-foreground/70 flex h-full items-center justify-center">
-              {isLoading ? "歌词加载中..." : "暂无歌词"}
+              {isLoading ? "歌词加载中..." : loadFailed ? "歌词加载失败，请稍后重试或手动搜索" : "暂无歌词"}
             </div>
           )}
         </div>
+
+        {loadFailed && <button type="button" className="absolute bottom-16 rounded px-3 py-2" onClick={() => setRetry(value => value + 1)}>重试歌词</button>}
 
         {!following && lyrics.length > 0 && (
           <button type="button"

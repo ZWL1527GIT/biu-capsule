@@ -33,7 +33,7 @@ it("uses cached enhanced LRC metadata and latency offset through the real capsul
   vi.stubGlobal("electron", { getStore: vi.fn(async () => store), capsuleDetails: vi.fn(async () => {}) });
   try {
     await act(async () => root.render(<TaskbarCapsule />));
-    const reaches = () => [...host.querySelectorAll("[data-reached]")].map(el => el.getAttribute("data-reached"));
+    const reaches = () => Array.from(host.querySelectorAll("[data-reached]")).map(el => el.getAttribute("data-reached"));
     seek(0.95);
     expect(reaches()).toEqual(["false", "false"]);
     seek(1.15);
@@ -48,4 +48,16 @@ it("uses cached enhanced LRC metadata and latency offset through the real capsul
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+import {SyncedLyric} from '@/components/current-lyric';
+import {getLyricsByBili} from '@/components/lyrics/get-lyrics';
+it('shows failure then recovers on retry revision across lyric surfaces',async()=>{
+ (window as any).electron={getStore:vi.fn().mockRejectedValue(new Error('cache'))};
+ vi.mocked(getLyricsByBili).mockRejectedValueOnce(new Error('network'));
+ await act(async()=>root.render(<SyncedLyric bvid="BV1" cid="1199" variant="taskbar"/>));
+ expect(host.textContent).toContain('歌词加载失败');
+ vi.mocked(getLyricsByBili).mockResolvedValue([{time:0,text:'Recovered subtitle'}]);
+ await act(async()=>root.render(<SyncedLyric bvid="BV1" cid="1199" variant="taskbar" revision={1}/>));
+ expect(getLyricsByBili).toHaveBeenLastCalledWith({bvid:'BV1',cid:1199});expect(host.textContent).toContain('Recovered subtitle');
 });
