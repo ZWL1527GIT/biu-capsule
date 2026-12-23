@@ -1,0 +1,12 @@
+import {app} from 'electron';
+import path from 'node:path';
+import {mkdirSync} from 'node:fs';
+import updater from 'electron-updater';
+const profile=path.join(app.getPath('appData'),'Biu Capsule');
+mkdirSync(profile,{recursive:true});
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.setName('Biu Capsule');app.setAppUserModelId('io.github.zwl1527git.biu-capsule');
+updater.autoUpdater.checkForUpdates=async()=>null;
+updater.autoUpdater.downloadUpdate=async()=>{throw new Error('Automatic updates are disabled for this preview; use the project Releases page.');};
+updater.autoUpdater.quitAndInstall=()=>{};
+await import('./main.mjs');

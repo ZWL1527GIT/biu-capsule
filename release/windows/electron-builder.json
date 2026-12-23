@@ -1,0 +1,33 @@
+{
+  "appId": "io.github.zwl1527git.biu-capsule",
+  "productName": "Biu Capsule",
+  "directories": {
+    "app": "app",
+    "output": "artifacts"
+  },
+  "publish": null,
+  "npmRebuild": false,
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "executableName": "Biu Capsule",
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "deleteAppDataOnUninstall": false,
+    "runAfterFinish": false,
+    "createDesktopShortcut": false,
+    "createStartMenuShortcut": true,
+    "artifactName": "Biu-Capsule-v31-win-x64-setup.exe"
+  },
+  "electronVersion": "38.6.0"
+}
