@@ -2,15 +2,21 @@
 
 基于 [wood3n/biu](https://github.com/wood3n/biu) 的非官方二开，重点是 **Windows 11 主任务栏歌词**和**桌面浮动歌词胶囊**。与哔哩哔哩及上游项目均无官方关联。
 
-## v31 源码更新
+## v31 · Windows x64 离线预发布
 
-[版本说明](RELEASE-NOTES-v31.md)。新增歌曲管理、批量下载、配置备份及歌词加载修复。安装包发布状态以 Releases 的实际资产为准；当前源码同步不代表已经提供安装器。v31 源码测试 156 项通过、8 项条件跳过；隔离 EXE 歌词验收未完成。
+**[下载安装包](https://github.com/ZWL1527GIT/biu-capsule/releases/download/v1.16.0-biu-capsule.2/Biu-Capsule-v31-win-x64-setup.exe)**（约 107 MiB） · [发布页、校验文件及 FFmpeg 对应源码](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.2) · [更新记录](RELEASE-NOTES-v31.md) · [Windows 验收记录](release/windows/VALIDATION-v31.md)
+
+安装包内置 FFmpeg 9.1 与 LAME 3.100，无需联网安装转码依赖；在线功能仍需网络。MP3 320 kbps 是有损转换。安装包未数字签名，Windows 可能提示未知发布者。
+
+- 新增歌曲管理、批量下载、配置备份及歌词加载修复。
+- v31 源码测试 156 项通过、8 项条件跳过；离线安装、卸载保留资料、转码及本地 HTTP 下载队列已验证。
+- 完整真实在线歌词、任务栏和多屏交互尚未完成本次安装器实机验收，因此为预发布测试版。仅提供 Windows x64 安装包。
 
 ## v23 历史源码预览
 
 [查看 GitHub Release](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.1-source) · [版本说明](RELEASE-NOTES-v23.md)
 
-**这个版本只发布源码，没有安装包或便携包。** 本仓库的胶囊功能与上游 Biu 原版的安装包无关。
+**v23 仅发布源码，没有安装包或便携包。** 本仓库的胶囊功能与上游 Biu 原版的安装包无关。
 
 ## 音乐胶囊
 
