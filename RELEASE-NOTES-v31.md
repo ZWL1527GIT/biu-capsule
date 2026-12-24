@@ -17,4 +17,6 @@ v31 本地源码测试：36 个文件、156 项通过、8 项条件跳过。源�
 
 ## 构建与分发
 
-保留上游许可，不改变许可范围。`tests/package-local.ps1` 是依赖历史本地测试目录的开发脚本，不是独立可复现安装器；本次源码同步不等于已发布 Windows 安装包。正式 Windows 资产需另行完成第三方组件分发核验，尤其外置 FFmpeg 对应源码、依赖和构建材料。不要将用户档案、歌单、凭据、缓存或日志打入安装包。
+保留上游许可，不改变许可范围。v31 已以 [Windows x64 离线预发布版](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.2) 分发，[下载安装包](https://github.com/ZWL1527GIT/biu-capsule/releases/download/v1.16.0-biu-capsule.2/Biu-Capsule-v31-win-x64-setup.exe)。安装包内置自建 FFmpeg 9.1 + LAME 3.100，并随发布提供对应源码归档、构建材料、许可声明和 SHA256SUMS.txt。安装、卸载保留数据及转码验证见 [Windows 验收记录](release/windows/VALIDATION-v31.md)。安装器未签名；在线功能仍需网络，完整真实在线歌词 UI 尚未实机验收。
+
+`tests/package-local.ps1` 是依赖历史本地测试目录的开发脚本，不是独立可复现安装器。正式离线安装器的构建材料见 `release/windows/`。不要将用户档案、歌单、凭据、缓存或日志打入安装包。
