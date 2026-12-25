@@ -9,4 +9,4 @@ app.setName('Biu Capsule');app.setAppUserModelId('io.github.zwl1527git.biu-capsu
 updater.autoUpdater.checkForUpdates=async()=>null;
 updater.autoUpdater.downloadUpdate=async()=>{throw new Error('Automatic updates are disabled for this preview; use the project Releases page.');};
 updater.autoUpdater.quitAndInstall=()=>{};
-await import('./main.mjs');
+void import('./main.mjs').catch(error => { console.error(error); app.exit(1); });

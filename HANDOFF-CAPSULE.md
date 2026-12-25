@@ -150,3 +150,4 @@ electron-builder --prepackaged win-unpacked --win nsis --x64 --publish never --c
 - 当前快照完整 FFmpeg 回归：37/37文件，164通过、0失败、2条件跳过；旧无MP3编码器场景另跑3通过、8条件跳过，缺编码器相关两项亦通过。实际隔离 EXE 11项通过：本地歌单创建/刷新/删除/撤销、失效清理及队列撤销、分P勾选精确播放/单击、歌词偏移真实存储及跨窗切歌、浮动胶囊原生窗口初始位置稳定。所有测试为合成数据或本地模拟，不迁移真实歌单。真实任务栏嵌入点击/展开/收起、在线歌词及下载、多屏完整交互仍待验。
 - 独立测试程序：../biu-melos-20261225-validation-v33/Biu-Test/Biu-Melos-Test.exe；ASAR SHA256 0F5A43F2EB71559FE032DCE26A08E5188E8C5F0DA00A73D91034633ADAA16F42；独立 Test-Profile-v33，非正式安装/发布。详见同级 VALIDATION-v33.md、验证源码哈希与日志。原版与 v31/v32 保持不变，自动更新禁用。
 - v33 已进入二开仓库源码版本；公开安装器仍为 v31。合并本机后续改动前核对真实验证及待办，不覆盖已有资料。下一轮重点为实体任务栏/多屏交互、关联文件回退及其余真实在线功能。
+- v33 独立离线安装器已制作并完成静默安装/卸载和安装 payload QA，具体校验及未验证范围见 [VALIDATION-v33.md](release/windows/VALIDATION-v33.md)；公开附件状态以 Releases 为准。v31 发行资产、用户数据不变。后续注意保留外置托盘图标和底层第三方许可材料，入口与打包配置以 `release/windows/` 当前版本为准。

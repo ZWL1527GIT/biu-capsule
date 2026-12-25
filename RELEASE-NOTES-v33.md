@@ -1,6 +1,6 @@
 # v33 源码更新与本地验证说明（2026-12-25）
 
-本次提交为经 Windows 本地验证的源码候选版，不新发公开安装资产。当前 GitHub 可下载的正式预发布安装器仍是 v31。v33 本地测试包独立配置、禁用上游自动更新、不覆盖原版或旧测试包。
+本次提交为经 Windows 本地验证的源码候选版，另已生成独立 Windows x64 完整离线安装器，实际公开上传状态以 GitHub Releases 为准。v33 本地测试包独立配置、禁用上游自动更新、不覆盖原版或旧测试包。
 
 ## 更新范围
 
@@ -35,3 +35,7 @@
 ## 来源与后续维护
 
 [第三方来源与许可说明](THIRD-PARTY.md) 区分 Biu 上游、Melos 设计参考、实际软件组件、自建 FFmpeg/LAME、外部服务及审计范围。保留原许可及版权。另见 [二开变更日志](CHANGELOG-CAPSULE.md)、[交接说明](HANDOFF-CAPSULE.md) 和 [Windows 构建说明](release/windows/README.md)。源码更新不意味着公开安装器升级。
+
+## v33 正式离线安装器准备与验证
+
+安装器 112214364 bytes，SHA256 `a6c0d99e4e75f745f8aeb3a29c20dba9e537149dc6ebcc63554bb34cdcc1e1a4`，未签名；同源 FFmpeg 内置。实际静默安装/卸载保留资料及隔离安装 payload 11 项 UI 操作、安装目录 FFmpeg 本地回归已验证，正式 AppData 未启动/读取。详见 [Windows 安装器验收](release/windows/VALIDATION-v33.md)。

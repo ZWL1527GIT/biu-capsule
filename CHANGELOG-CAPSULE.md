@@ -124,3 +124,4 @@
 - 独立测试程序：../biu-melos-20261225-validation-v33/Biu-Test/Biu-Melos-Test.exe；ASAR SHA256 0F5A43F2EB71559FE032DCE26A08E5188E8C5F0DA00A73D91034633ADAA16F42；独立 Test-Profile-v33，非正式安装/发布。详见同级 VALIDATION-v33.md、验证源码哈希与日志。原版与 v31/v32 保持不变，自动更新禁用。
 - 本轮将经过核验的 v33 源码、回归测试与维护文档同步至二开仓库。v33 未发布公开安装附件；当前公开安装器仍为 v31，不能将 v33 源码更新视作 v31 二进制更新。
 - 记录 [第三方来源与许可](THIRD-PARTY.md)、[v33 验证与更新说明](RELEASE-NOTES-v33.md)；补充避免误用上游 `pnpm build` 隐式打包器的安全说明。
+- v33 完整 Windows x64 离线预发布安装器已制作及本机核验（源码未重编接入上游发布器）；实际安装、卸载保留隔离资料、安装 payload 11 项 QA、内置 FFmpeg 回归 9 通过、2 条件跳过。未签名。公开附件状态以 Releases 为准；SHA256 和详细范围见 [VALIDATION-v33.md](release/windows/VALIDATION-v33.md)。

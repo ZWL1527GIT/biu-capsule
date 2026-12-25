@@ -27,7 +27,7 @@
     "runAfterFinish": false,
     "createDesktopShortcut": false,
     "createStartMenuShortcut": true,
-    "artifactName": "Biu-Capsule-v31-win-x64-setup.exe"
+    "artifactName": "Biu-Capsule-v33-win-x64-setup.exe"
   },
   "electronVersion": "38.6.0"
 }

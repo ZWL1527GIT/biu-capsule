@@ -52,9 +52,9 @@ Biu Capsule 是非官方 Biu 二开。本文件记录实际使用的软件、设
 
 ## 4. Windows 离线转码组件
 
-v31 正式离线包使用单独自建的 [FFmpeg 9.1](https://ffmpeg.org/) 与 [LAME 3.100](https://lame.sourceforge.io/)：FFmpeg LGPL-2.1-or-later，LAME LGPL-2.0-or-later；构建未启用 GPL、nonfree 或 version3 组件，并保留 LLVM 运行时相关许可声明。应用通过独立 ffmpeg/ffprobe 进程调用。详见 [Windows 构建说明](release/windows/README.md)。
+v31 与 v33 正式离线安装器使用同一套单独自建的 [FFmpeg 9.1](https://ffmpeg.org/) 与 [LAME 3.100](https://lame.sourceforge.io/)：FFmpeg LGPL-2.1-or-later，LAME LGPL-2.0-or-later；构建未启用 GPL、nonfree 或 version3 组件，并保留 LLVM 运行时相关许可声明。应用通过独立 ffmpeg/ffprobe 进程调用。详见 [Windows 构建说明](release/windows/README.md)。v33 安装器已核对 ffmpeg 与对应源归档哈希及原始组件、Electron/Chromium、renderer 许可声明；构建工具 NSIS 来源及校验见 Windows 构建说明。
 
-- v31 分发二进制 ffmpeg.exe SHA256：`be82213097b250d0cd39af1cc1ea2c1b3ea999a25c2b7a2012aa04be97dc3c30`。
+- v31/v33 分发二进制 ffmpeg.exe SHA256：`be82213097b250d0cd39af1cc1ea2c1b3ea999a25c2b7a2012aa04be97dc3c30`。
 - 完整对应源码归档 `biu-ffmpeg-9.1-lame-3.100-corresponding-source.tar.gz` SHA256：`e3c3f06ea15130163f85ae0a0229b0583ee4c34e20dce7f466643eaac79a4fbe`。归档、实际构建选项、配方、许可证及校验值见 [v31 发布页](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.2)。
 - 安装资源目录 `resources/electron/ffmpeg` 保留来源、构建材料、校验清单、licenses。历史内部测试曾使用 Gyan FFmpeg，其来源和许可不能套用于自建 LGPL 发行包。后续发行更换二进制时重新验证实际对应源码、构建选项、哈希与 notices，并修正旧 staging 文案。
 - MP3 转换属于有损转换。软件许可证不授予任何媒体内容下载、复制或传播许可。
