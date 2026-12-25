@@ -1,6 +1,6 @@
 # Windows 离线安装器准备
 
-这些文件用于独立的 Biu Capsule v31 Windows x64 安装器，当前尚未发布安装资产。不要直接使用上游 plugins/electron-build.ts 发布。
+这些文件记录已发布的独立 Biu Capsule v31 Windows x64 离线安装器准备流程。[v31 预发布及实际附件](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.2)。不要直接使用上游 plugins/electron-build.ts 发布；下列步骤依赖已准备好的构建输入，不是全新 clone 后一键打包的承诺。
 
 - 从 v31 的已构建 app-stage 复制到独立 `app`，完整 Electron 38.6.0 x64 运行目录复制到 `win-unpacked`；不得包含 Test-Profile、用户档案、缓存或账号数据。
 - app/package.json 使用 name `biu-capsule`、productName `Biu Capsule`、version `1.16.31`、main `.electron/release-entry.mjs`。复制本目录 release-entry.mjs 到该路径，其他业务 bundle 不变。
@@ -11,4 +11,4 @@
 
 启动入口在导入业务代码前隔离 userData/sessionData 到 `Biu Capsule`，关闭上游更新；卸载不删用户资料。未改变现有原版 Biu 或 v31 测试版档案。
 
-已在 Windows 实测 FFmpeg AAC/FLAC→320 kbps MP3、音视频合并及原格式复制；应用生产转换器/本地 HTTP 下载队列回归 9 通过、2 条件跳过。安装器安装/卸载与完整界面尚待验收，不宣称已完成。
+已在 Windows 实测 FFmpeg AAC/FLAC→320 kbps MP3、音视频合并及原格式复制；应用生产转换器/本地 HTTP 下载队列回归 9 通过、2 条件跳过。Windows 11 x64 静默安装、ASAR 一致、卸载保留用户资料已验证。真实在线歌词、任务栏及多屏完整界面尚待实机验收，因此为未签名预发布版。详见 [VALIDATION-v31.md](VALIDATION-v31.md)。
