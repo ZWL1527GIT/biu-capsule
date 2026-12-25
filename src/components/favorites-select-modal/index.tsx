@@ -45,30 +45,22 @@ const FavoritesSelectModal = () => {
     }
   }, [isFavSelectModalOpen]);
 
-  const { data } = useRequest(
+  const loadFolders = async (resourceId: string | number) => {
+    const params = { rid: resourceId, type, up_mid: user?.mid as number };
+    const response = type === 12
+      ? await getAudioCreatedFavList({ ...params, pn: 1, ps: 100 })
+      : await getFavFolderCreatedListAll(params);
+    if (response.code !== 0 || !response.data) throw new Error("读取收藏夹失败");
+    return response.data.list ?? [];
+  };
+
+  const { data, loading, error, refresh } = useRequest(
     async () => {
       // 批量模式用第一个 id 仅拉取收藏夹列表，不做“已收藏”预选
       const queryRid = rid ?? batchRids?.[0];
       if (!queryRid) return [];
 
-      let list: any[] = [];
-      if (type === 12) {
-        const res = await getAudioCreatedFavList({
-          rid: Number(queryRid),
-          type: 12,
-          up_mid: user?.mid as number,
-          pn: 1,
-          ps: 100,
-        });
-        list = res?.data?.list || [];
-      } else {
-        const res = await getFavFolderCreatedListAll({
-          rid: Number(queryRid),
-          type,
-          up_mid: user?.mid as number,
-        });
-        list = res?.data?.list || [];
-      }
+      const list = await loadFolders(queryRid);
 
       if (batchRids) {
         // 批量模式：不预选，由用户勾选要加入的收藏夹
@@ -89,11 +81,12 @@ const FavoritesSelectModal = () => {
     },
     {
       ready: Boolean(isFavSelectModalOpen && user?.mid && (rid || batchRids?.length)),
-      refreshDeps: [isFavSelectModalOpen, rid, batchRids],
+      refreshDeps: [isFavSelectModalOpen, rid, batchRids, user?.mid, type],
     },
   );
 
   const toggle = (id: number) => {
+    if (submitting) return;
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
   };
 
@@ -102,85 +95,60 @@ const FavoritesSelectModal = () => {
   };
 
   const handleConfirm = async () => {
-    if (!rid && !batchRids?.length) return;
-    const prevSelectedFolderIds = data?.filter(item => item.fav_state === 1)?.map(item => item.id) || [];
-    const addMediaIds = selectedIds.filter(id => !prevSelectedFolderIds.includes(id)).join(",");
+    if (error || loading || submitting || !data || !user?.mid) return;
+    const targets = Array.from(new Set((batchRids ?? (rid ? [rid] : [])).map(String)));
+    if (!targets.length || (batchRids && !selectedIds.length)) return;
 
-    // 每个目标资源的操作：批量模式只做添加；单条模式支持取消已选收藏夹
-    const ops: { resourceId: string | number; add: string; del: string }[] = batchRids
-      ? batchRids.map(resourceId => ({
-          resourceId,
-          add: addMediaIds,
-          del: "",
-        }))
-      : [
-          {
-            resourceId: rid as string | number,
-            add: addMediaIds,
-            del: prevSelectedFolderIds.filter(id => !selectedIds.includes(id)).join(","),
-          },
-        ];
-
+    setSubmitting(true);
+    let added = 0;
+    let unchanged = 0;
+    let failed = 0;
+    let message = "";
     try {
-      setSubmitting(true);
-
-      let allOk = true;
-      let lastMessage = "";
-      for (const op of ops) {
-        let res: any;
-        if (type === 12) {
-          res = await postCollResourceDeal({
-            rid: op.resourceId,
-            type: 12,
-            add_media_ids: op.add,
-            del_media_ids: op.del,
-          });
-        } else {
-          res = await postFavFolderDeal({
-            rid: op.resourceId,
-            add_media_ids: op.add,
-            del_media_ids: op.del,
-            type,
-            platform: "web",
-            ga: 1,
-            gaia_source: "web_normal",
-          });
-        }
-        if (res?.code !== 0) {
-          allOk = false;
-          lastMessage = res?.message || "收藏失败";
+      for (const resourceId of targets) {
+        if (useUser.getState().user?.mid !== user.mid) break;
+        try {
+          // A single resource's fav_state never describes the rest of a batch.
+          const folders = batchRids ? await loadFolders(resourceId) : data;
+          if (useUser.getState().user?.mid !== user.mid) break;
+          const previous = folders.filter(folder => folder.fav_state === 1).map(folder => folder.id);
+          const add = selectedIds.filter(id => !previous.includes(id));
+          const del = batchRids ? [] : previous.filter(id => !selectedIds.includes(id));
+          if (!add.length && !del.length) { unchanged++; continue; }
+          const params = { rid: resourceId, add_media_ids: add.join(","), del_media_ids: del.join(",") };
+          const result = type === 12
+            ? await postCollResourceDeal({ ...params, type: 12 })
+            : await postFavFolderDeal({ ...params, type, platform: "web", ga: 1, gaia_source: "web_normal" });
+          if (result?.code !== 0) {
+            failed++;
+            message = result?.message || "收藏失败";
+            break;
+          }
+          added++;
+        } catch {
+          failed++;
+          message = "未能确认收藏结果，请刷新后重试";
           break;
         }
       }
-
-      if (allOk) {
-        onFavSelectModalOpenChange(false);
-        if (batchRids) {
-          addToast({ title: `已收藏 ${ops.length} 首到选中收藏夹`, color: "success" });
-        } else if (prevSelectedRef.current.length === 0 && selectedIds.length) {
-          addToast({ title: "已添加到收藏夹", color: "success" });
-        } else if (!selectedIds.length) {
-          addToast({ title: "已从收藏夹中移除", color: "success" });
-        } else {
-          addToast({ title: "修改成功", color: "success" });
-        }
-
-        // 刷新当前播放项的收藏状态
-        const playItem = usePlayList.getState().getPlayItem();
-        const targets = batchRids ?? [rid];
-        if (
-          targets.some(
-            id =>
-              (playItem?.type === "audio" && String(playItem?.sid) === String(id)) ||
-              (playItem?.type === "mv" && String(playItem?.aid) === String(id)),
-          )
-        ) {
-          useMusicFavStore.getState().refreshIsFav();
-        }
-
-        onSuccess?.(selectedIds);
+      const remaining = targets.length - added - unchanged - failed;
+      const playItem = usePlayList.getState().getPlayItem();
+      if (added && playItem && targets.includes(String(playItem.type === "audio" ? playItem.sid : playItem.aid))) {
+        useMusicFavStore.getState().refreshIsFav();
+      }
+      if (batchRids) {
+        addToast({
+          title: `新增 ${added} 首，已存在 ${unchanged} 首，失败 ${failed} 首，未处理 ${remaining} 首`,
+          description: message || (remaining ? "账号已切换，操作已停止" : undefined),
+          color: failed || remaining ? "warning" : "success",
+        });
       } else {
-        addToast({ title: lastMessage, color: "danger" });
+        addToast({ title: message || (remaining ? "账号已切换" : selectedIds.length ? "收藏已更新" : "已从收藏夹中移除"),
+          color: failed || remaining ? "danger" : "success" });
+      }
+      if (!failed && !remaining) {
+        onFavSelectModalOpenChange(false);
+        onSuccess?.(selectedIds);
       }
     } finally {
       setSubmitting(false);
@@ -207,9 +175,10 @@ const FavoritesSelectModal = () => {
       <ModalContent>
         <ModalHeader className="text-base font-medium">{title}</ModalHeader>
         <ModalBody className="px-0">
+          {error && <Button variant="light" onPress={() => refresh()}>收藏夹加载失败，点击重试</Button>}
           <ScrollContainer style={{ height: "100%" }}>
             <div className="flex flex-col gap-1 overflow-auto px-4">
-              {data?.map(item => {
+              {!loading && !error && data?.map(item => {
                 const checked = selectedIds.includes(item.id);
                 return (
                   <div
@@ -217,7 +186,11 @@ const FavoritesSelectModal = () => {
                     tabIndex={0}
                     key={item.id}
                     onClick={() => toggle(item.id)}
-                    onKeyDown={() => toggle(item.id)}
+                    onKeyDown={event => {
+                      if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
+                      event.preventDefault();
+                      toggle(item.id);
+                    }}
                     className="flex cursor-pointer items-center gap-3 rounded px-2 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   >
                     <Checkbox
@@ -246,7 +219,7 @@ const FavoritesSelectModal = () => {
           <AsyncButton
             color="primary"
             onPress={handleConfirm}
-            isDisabled={hasSameIds(selectedIds, prevSelectedRef.current)}
+            isDisabled={submitting || loading || Boolean(error) || !data || hasSameIds(selectedIds, prevSelectedRef.current)}
           >
             确认
           </AsyncButton>

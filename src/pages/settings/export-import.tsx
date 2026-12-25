@@ -12,12 +12,16 @@ export default function ImportExport() {
   const update = useSettings(s => s.update);
   const getSettings = useSettings(s => s.getSettings);
   const { appearance, fontSize, changeAppearance, changeFont } = useCapsuleAppearance();
-  const { material, colour, changeMaterial, changeColour } = useTaskbarMaterial();
+  const { material, colour, options, changeOptions, changeMaterial, changeColour } = useTaskbarMaterial();
   const save = async () => {
     try {
       setError("");
       const width = await window.electron.capsuleBackupWidth();
-      const data = exportSettings(getSettings(), { ...appearance, fontSize, width, material, taskbarColour: colour });
+      const data = exportSettings(getSettings(), {
+        ...appearance, fontSize, width, material, taskbarColour: colour, taskbarLayout: options.layout,
+        taskbarWidth: options.width, taskbarCoverTint: options.coverTint,
+        taskbarFontSize: options.size, taskbarSpectrum: options.spectrum,
+      });
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       const a = document.createElement("a");
       a.href = url; a.download = "biu-safe-settings.json";
@@ -50,6 +54,13 @@ export default function ImportExport() {
         if (background !== undefined || foreground !== undefined || opacity !== undefined)
           changeAppearance({ background: background ?? appearance.background, foreground: foreground ?? appearance.foreground, opacity: opacity ?? appearance.opacity });
         if (font !== undefined) changeFont(font);
+        const taskbar: Partial<typeof options> = {};
+        if (capsule.taskbarLayout !== undefined) taskbar.layout = capsule.taskbarLayout;
+        if (capsule.taskbarCoverTint !== undefined) taskbar.coverTint = capsule.taskbarCoverTint;
+        if (capsule.taskbarWidth !== undefined) taskbar.width = capsule.taskbarWidth;
+        if (capsule.taskbarFontSize !== undefined) taskbar.size = capsule.taskbarFontSize;
+        if (capsule.taskbarSpectrum !== undefined) taskbar.spectrum = capsule.taskbarSpectrum;
+        if (Object.keys(taskbar).length) changeOptions(taskbar);
         if (surface !== undefined) changeMaterial(surface);
         if (taskbarColour !== undefined) changeColour(taskbarColour);
       }

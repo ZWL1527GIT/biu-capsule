@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { StoreNameMap } from "@shared/store";
 import { parseTimedLyrics } from "../timed-lyrics-3d/timing";
+import { notifyLyricsChanged, useLyricChanges } from "./changes";
 import { patchLyricPreferences, readLyricPreferences, type LyricCacheEntry, type LyricPreferences } from "./preferences";
 
 /** Call onChange after successful save to refresh SyncedLyric's revision. */
 export function LyricPreferenceControls({ bvid, cid, revision = 0, onChange }: { bvid?: string; cid?: string; revision?: number; onChange?: () => void }) {
+  const cacheRevision = useLyricChanges(bvid, cid);
   const key = bvid && cid ? `${bvid}-${cid}` : "";
   const [entry, setEntry] = useState<LyricCacheEntry>();
   const [ready, setReady] = useState(false);
@@ -17,7 +19,7 @@ export function LyricPreferenceControls({ bvid, cid, revision = 0, onChange }: {
       if (!canceled) { setEntry(store?.[key]); setReady(true); }
     }).catch(() => { if (!canceled) setError("歌词设置读取失败"); });
     return () => { canceled = true; };
-  }, [key, revision]);
+  }, [key, revision, cacheRevision]);
   const preferences = readLyricPreferences(entry);
   const hasTranslation = parseTimedLyrics(entry?.tLyrics).length > 0;
   const save = async (patch: Partial<LyricPreferences>) => {
@@ -26,7 +28,8 @@ export function LyricPreferenceControls({ bvid, cid, revision = 0, onChange }: {
     try {
       const store = await window.electron.getStore(StoreNameMap.LyricsCache);
       const updated = patchLyricPreferences(store?.[key], patch);
-      await window.electron.setStore(StoreNameMap.LyricsCache, { ...store, [key]: updated });
+      await window.electron.setStore(StoreNameMap.LyricsCache, { [key]: updated });
+      notifyLyricsChanged(key);
       setEntry(updated); onChange?.();
     } catch { setError("歌词设置保存失败"); }
     finally { setSaving(false); }

@@ -1,4 +1,5 @@
 import React, { act } from "react";
+import { MemoryRouter } from "react-router";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { getDashUrl } from "@/common/utils/audio";
@@ -100,7 +101,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 const render = async (view: React.ReactNode) => {
-  await act(async () => root.render(view));
+  await act(async () => root.render(<MemoryRouter>{view}</MemoryRouter>));
 };
 const click = async (label: string) => {
   const el = Array.from(host.querySelectorAll("button")).find(el => el.textContent?.includes(label));
@@ -166,7 +167,10 @@ it("exports through React, imports 100 exact pages with metadata and preserves p
   await render(<PlaylistPanel />);
   expect(host.textContent).toContain(artist);
   expect(host.textContent).toContain(collectionTitle);
-  expect(host.querySelectorAll('[data-songkey="mv:BV1234567890"]')).toHaveLength(1);
+  const collection = host.querySelector('button[title="Fixture collection"]');
+  expect(collection).toBeTruthy();
+  if (collection?.getAttribute("aria-expanded") === "false") await act(async () => (collection as HTMLElement).click());
+  expect(imported.every(row => Array.from(host.querySelectorAll("[data-songkey]")).some(el => el.getAttribute("data-songkey") === row.id))).toBe(true);
   await act(async () => {
     await usePlayList.getState().playListItem(imported[0].id);
   });

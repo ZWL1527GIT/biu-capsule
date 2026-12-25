@@ -1,3 +1,4 @@
+import { notifyLyricsChanged } from "@/components/current-lyric/changes";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { addToast, Button, Slider } from "@heroui/react";
@@ -68,7 +69,6 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
   const [pinned, setPinned] = useState(true);
   const [focusOpen, setFocusOpen] = useState(false);
   const [lyricOptions, setLyricOptions] = useState(false);
-  const [lyricRevision, setLyricRevision] = useState(0);
   const importInput = useRef<HTMLInputElement>(null);
   useCompanionSync();
 
@@ -100,7 +100,7 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
         return;
       }
       if (!(await window.electron.importCardLyrics(`${bvid}-${cid}`, text))) throw new Error("Import rejected");
-      setLyricRevision(revision => revision + 1);
+      notifyLyricsChanged(bvid + "-" + cid);
       addToast({ title: "已导入歌词", color: "success" });
     } catch {
       addToast({ title: "导入歌词失败", color: "danger" });
@@ -131,7 +131,7 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
     return (
       <FocusMode
         title={title}
-        lyric={<SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant="3d" revision={lyricRevision} />}
+        lyric={<SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant="3d" />}
         controls={(
           <div className="flex justify-center gap-2">
             <Button isIconOnly isDisabled={!title || isSingle} aria-label="上一首" onPress={prev}><RiSkipBackFill /></Button>
@@ -178,8 +178,7 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
       )}
       {desktopCard && lyricOptions ? (
         <div className="window-no-drag min-h-0 flex-1 overflow-auto px-3 py-1">
-          <LyricPreferenceControls key={`${bvid}-${cid}`} bvid={bvid} cid={cid} revision={lyricRevision}
-            onChange={() => setLyricRevision(revision => revision + 1)} />
+          <LyricPreferenceControls key={`${bvid}-${cid}`} bvid={bvid} cid={cid} />
         </div>
       ) : (
       <div className="flex min-h-0 flex-1 items-center">
@@ -192,7 +191,7 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
               <span className="text-center text-sm text-zinc-500">暂无播放内容</span>
             )}
           </div>
-          <SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant={desktopCard ? "3d" : "flat"} revision={lyricRevision} />
+          <SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant={desktopCard ? "3d" : "flat"} />
           <div className="window-no-drag mt-1 flex items-center">
             <Slider
               aria-label="播放进度"

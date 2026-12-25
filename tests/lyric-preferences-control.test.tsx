@@ -11,7 +11,7 @@ describe("lyric preference controls", () => {
   beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     store = { "BV1-1": { lyrics: "[00:01]original", tLyrics: "[00:01]translation", offset: 200 }, "BV2-2": { offset: 500 } };
-    save = vi.fn(async (_: string, next: typeof store) => { store = next; });
+    save = vi.fn(async (_: string, next: typeof store) => { store = { ...store, ...next }; });
     (window as any).electron = { getStore: vi.fn(async () => store), setStore: save };
     host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   });

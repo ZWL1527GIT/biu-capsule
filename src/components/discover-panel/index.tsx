@@ -235,8 +235,8 @@ const DiscoverPanel = ({ isOpen, onClose, currentSong }: Props) => {
   };
 
   const addOne = (item: SongItem) => {
-    usePlayList.getState().addList([item.play]);
-    addToast({ title: "已加入本地播放列表", color: "success" });
+    const added = usePlayList.getState().addList([item.play]);
+    addToast({ title: added ? "已加入本地播放列表" : "已在播放列表中", color: "success" });
   };
 
   const favOne = (item: SongItem) => {
@@ -244,8 +244,9 @@ const DiscoverPanel = ({ isOpen, onClose, currentSong }: Props) => {
       addToast({ title: "请先登录再收藏到账号", color: "warning" });
       return;
     }
+    if (!item.aid) { addToast({ title: "缺少视频编号，请补全资料后再收藏", color: "warning" }); return; }
     onOpenFavSelectModal({
-      rid: item.aid || item.bvid,
+      rid: item.aid,
       type: 2,
       title: item.title,
     });
@@ -288,7 +289,7 @@ const DiscoverPanel = ({ isOpen, onClose, currentSong }: Props) => {
       addToast({ title: "请先勾选要播放的歌曲", color: "warning" });
       return;
     }
-    void usePlayList.getState().playList(selectedItems.map(i => i.play));
+    void usePlayList.getState().playList(selectedItems.map(i => i.play), true);
     addToast({ title: `已开始播放 ${selectedItems.length} 首`, color: "success" });
     onClose();
   };
@@ -299,8 +300,8 @@ const DiscoverPanel = ({ isOpen, onClose, currentSong }: Props) => {
       addToast({ title: "请先勾选要添加的歌曲", color: "warning" });
       return;
     }
-    usePlayList.getState().addList(selectedItems.map(i => i.play));
-    addToast({ title: `已加入 ${selectedItems.length} 首到本地播放列表`, color: "success" });
+    const added = usePlayList.getState().addList(selectedItems.map(i => i.play));
+    addToast({ title: `已加入 ${added} 首，已存在 ${selectedItems.length - added} 首`, color: "success" });
   };
 
   /** 批量收藏勾选的歌曲到账号（用收藏夹选择弹窗） */
@@ -313,9 +314,14 @@ const DiscoverPanel = ({ isOpen, onClose, currentSong }: Props) => {
       addToast({ title: "请先勾选要收藏的歌曲", color: "warning" });
       return;
     }
+    const ids = selectedItems.flatMap(item => item.aid ? [item.aid] : []);
+    if (ids.length !== selectedItems.length) {
+      addToast({ title: "部分歌曲缺少视频编号，请取消勾选后再收藏", color: "warning" });
+      return;
+    }
     onOpenFavSelectModal({
-      rid: selectedItems[0].aid || selectedItems[0].bvid,
-      rids: selectedItems.map(i => i.aid || i.bvid),
+      rid: ids[0],
+      rids: ids,
       type: 2,
       title: `批量收藏 ${selectedItems.length} 首`,
     });
@@ -442,7 +448,7 @@ const DiscoverPanel = ({ isOpen, onClose, currentSong }: Props) => {
                   className="text-primary text-xs hover:underline"
                   onClick={selectAllOrInvert}
                 >
-                  {selectedKeys.size === items.length && items.length > 0 ? "取消全选" : "全选 / 反选"}
+                  {selectedKeys.size === items.length && items.length > 0 ? "取消全选" : "全选"}
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">

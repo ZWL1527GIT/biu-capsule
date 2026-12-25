@@ -5,7 +5,9 @@ import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from "@
 import { RiMoreFill, RiMusic2Line, RiPlayFill } from "@remixicon/react";
 import clx from "classnames";
 
+import { queueTitle } from "../playlist-panel/queue-actions";
 import Image from "@/components/image";
+import { linkedFile, useLocalSources } from "@/store/local-source";
 import { type PlayData } from "@/store/play-list";
 
 import { getMenus } from "./menu";
@@ -21,6 +23,8 @@ interface Props {
 
 const ListItem = ({ data, isLogin, isPlaying, onAction, onClose, onPress }: Props) => {
   const navigate = useNavigate();
+  const sourceLabel = useLocalSources(state => state.playingId === data.id ? "本地音源 · "
+    : linkedFile(data, state.links) ? "已关联 · " : "");
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -39,22 +43,22 @@ const ListItem = ({ data, isLogin, isPlaying, onAction, onClose, onPress }: Prop
           <Image
             removeWrapper
             radius="md"
-            src={data.cover}
+            src={data.pageCover || data.cover}
             alt={data.title}
             width={48}
             height={48}
             emptyPlaceholder={<RiMusic2Line className="text-default-500" />}
           />
-          {!isPlaying && (
+          {!isPlaying && !data.importNeedsSelection && (
             <div className="absolute inset-0 z-20 flex items-center justify-center rounded-md bg-[rgba(0,0,0,0.35)] opacity-0 group-hover:opacity-100">
               <RiPlayFill size={20} className="text-white transition-transform duration-200 group-hover:scale-110" />
             </div>
           )}
         </div>
         <div className="ml-2 flex min-w-0 flex-auto flex-col items-start space-y-1">
-          <span className="w-full min-w-0 truncate text-base">{data.title}</span>
+          <span className="w-full min-w-0 truncate text-base">{data.importNeedsSelection && <span className="text-primary text-sm">选择分集 · </span>}{queueTitle(data)}</span>
           <span
-            className={clx("text-foreground-500 w-fit truncate text-sm", {
+            className={clx("text-foreground-500 w-fit max-w-full truncate text-sm", {
               "cursor-pointer hover:underline": Boolean(data?.ownerMid),
             })}
             onClick={e => {
@@ -64,7 +68,7 @@ const ListItem = ({ data, isLogin, isPlaying, onAction, onClose, onPress }: Prop
               onClose();
             }}
           >
-            {data?.source === "local" ? "本地音乐" : data?.ownerName || "未知"}
+            {sourceLabel}{data?.source === "local" ? "本地音乐" : data?.ownerName || "未知"}
           </span>
         </div>
         <Dropdown
@@ -88,7 +92,7 @@ const ListItem = ({ data, isLogin, isPlaying, onAction, onClose, onPress }: Prop
 
           <DropdownMenu
             aria-label="播放列表操作菜单"
-            items={getMenus({ isLogin, isLocal: data.source === "local" })}
+            items={getMenus({ isLogin, isAudio: data.type === "audio", isLocal: data.source === "local" })}
             // @ts-ignore 忽略onAction类型问题
             onAction={onAction}
           >

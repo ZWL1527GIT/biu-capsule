@@ -1,8 +1,6 @@
 import { bindAudioOutput } from "@/components/audio-output/controller";
 import { addToast } from "@heroui/react";
-import log from "electron-log/renderer";
 import { shuffle } from "es-toolkit/array";
-import { remove } from "es-toolkit/array";
 import { uniqueId } from "es-toolkit/compat";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -17,6 +15,7 @@ import { getAudioSongInfo } from "@/service/audio-song-info";
 import { getWebInterfaceView } from "@/service/web-interface-view";
 
 import { usePlayProgress } from "./play-progress";
+import { linkedFile, resolveLinkedSource, useLocalSources } from "./local-source";
 
 export type PlayDataType = "mv" | "audio";
 
@@ -96,6 +95,8 @@ export interface PlayItem {
   audioUrl?: string;
   title: string;
   bvid?: string;
+  cid?: string;
+  aid?: string;
   sid?: number;
   cover?: string;
   ownerName?: string;
@@ -114,9 +115,10 @@ interface Action {
   init: VoidFunction;
   play: (params: PlayItem) => Promise<void>;
   playListItem: (id: string) => Promise<void>;
-  playList: (items: PlayItem[]) => Promise<void>;
+  playList: (items: PlayItem[], keepQueue?: boolean) => Promise<void>;
   addToNext: (item: PlayItem) => Promise<"queued" | "already-next" | "current" | "started" | "failed">;
-  addList: (items: PlayItem[]) => void;
+  addList: (items: PlayItem[]) => number;
+  removeItems: (ids: string[]) => void;
   delPage: (id: string) => void;
   del: (id: string) => void;
   clear: () => void;
@@ -221,43 +223,27 @@ const updatePlaybackState = () => {
   }
 };
 
-const playAudioSafely = async () => {
-  try {
-    await audio.play();
-  } catch (error) {
-    if ((error as DOMException)?.name === "NotSupportedError") {
-      const refreshed = await refreshCurrentAudioSource();
-      if (refreshed) {
-        try {
-          await audio.play();
-          return;
-        } catch (retryError) {
-          handlePlayError(retryError);
-          return;
-        }
-      }
-      return;
-    }
-    handlePlayError(error);
-  }
-};
+// Increment on every playback intent, including A → B → A and pause during loading.
+let playbackRevision = 0;
+let loadingRevision: number | undefined;
+let selectionRevision = 0;
 
 const updatePositionState = () => {
   if ("mediaSession" in navigator) {
     const dur = audio.duration;
-    if (!Number.isNaN(dur) && dur !== Infinity) {
+    if (Number.isFinite(dur) && dur > 0) {
       navigator.mediaSession.setPositionState({
         duration: dur,
         playbackRate: audio.playbackRate,
-        position: audio.currentTime,
+        position: Math.min(dur, Math.max(0, audio.currentTime)),
       });
     }
   }
 };
 
 export const isSame = (
-  item1?: { type: "mv" | "audio"; sid?: number; bvid?: string; source?: "local" | "online"; id?: string },
-  item2?: { type: "mv" | "audio"; sid?: number; bvid?: string; source?: "local" | "online"; id?: string },
+  item1?: { type: "mv" | "audio"; sid?: number; bvid?: string; cid?: string; source?: "local" | "online"; id?: string },
+  item2?: { type: "mv" | "audio"; sid?: number; bvid?: string; cid?: string; source?: "local" | "online"; id?: string },
 ) => {
   if (!item1 || !item2) {
     return false;
@@ -269,7 +255,8 @@ export const isSame = (
     return false;
   }
   if (item1.type === "mv") {
-    return Boolean(item1.bvid) && Boolean(item2.bvid) && item1.bvid === item2.bvid;
+    return Boolean(item1.bvid) && Boolean(item2.bvid) && item1.bvid === item2.bvid &&
+      (!item1.cid || !item2.cid || item1.cid === item2.cid);
   }
   if (item1.type === "audio") {
     return item1.sid !== undefined && item2.sid !== undefined && item1.sid === item2.sid;
@@ -277,97 +264,25 @@ export const isSame = (
   return false;
 };
 
-const shouldReportPlayRecord = (item?: { type: PlayDataType; source?: "local" | "online" }) =>
-  item?.type === "mv" && item?.source !== "local";
+function matchesSelection(row: PlayData, item: PlayItem) {
+  return !row.importNeedsSelection && (!item.cid || item.cid === row.cid) && isSame(row, item);
+}
+
+function queueEntry(item: PlayItem): PlayData {
+  return {
+    ...item,
+    title: sanitizeTitle(item.title),
+    cover: item.cover ? formatUrlProtocol(item.cover) : undefined,
+    id: item.source === "local" && item.id ? item.id : idGenerator(),
+  };
+}
+
+const shouldReportPlayRecord = (item?: PlayData) =>
+  item?.type === "mv" && item.source !== "local" && item.id !== useLocalSources.getState().playingId;
 
 export const usePlayList = create<State & Action>()(
   persist(
     immer((set, get) => {
-      const ensureAudioSrcValid = async () => {
-        const { playId, list } = get();
-        const currentPlayItem = list.find(item => item.id === playId);
-        if (currentPlayItem?.importNeedsSelection) throw new Error("备份缺少准确分集 CID，请补全资料后再播放");
-        if (currentPlayItem?.source === "local" && currentPlayItem?.audioUrl) {
-          if (audio.src !== currentPlayItem.audioUrl) {
-            audio.src = currentPlayItem.audioUrl;
-          }
-          const currentTime = usePlayProgress.getState().currentTime;
-          if (typeof currentTime === "number" && currentTime > 0) {
-            audio.currentTime = currentTime;
-          }
-          return;
-        }
-        if (isUrlValid(currentPlayItem?.audioUrl)) {
-          if (audio.src !== currentPlayItem.audioUrl) {
-            audio.src = currentPlayItem.audioUrl;
-          }
-          const currentTime = usePlayProgress.getState().currentTime;
-          if (typeof currentTime === "number" && currentTime > 0) {
-            audio.currentTime = currentTime;
-          }
-          return;
-        }
-
-        if (currentPlayItem?.type === "mv" && currentPlayItem?.bvid && currentPlayItem?.cid) {
-          const mvPlayData = await getDashUrl(currentPlayItem.bvid, currentPlayItem.cid);
-          if (mvPlayData?.audioUrl) {
-            if (audio.src !== mvPlayData.audioUrl) {
-              audio.src = mvPlayData.audioUrl;
-              const currentTime = usePlayProgress.getState().currentTime;
-              if (typeof currentTime === "number") {
-                audio.currentTime = currentTime;
-              }
-            }
-            set(state => {
-              const listItem = state.list.find(item => item.id === state.playId);
-              if (listItem) {
-                listItem.audioUrl = mvPlayData.audioUrl;
-                listItem.videoUrl = mvPlayData.videoUrl;
-                listItem.isLossless = mvPlayData.isLossless;
-                listItem.isDolby = mvPlayData.isDolby;
-              }
-            });
-          } else {
-            log.error("无法获取音频播放链接", {
-              type: "mv",
-              bvid: currentPlayItem.bvid,
-              cid: currentPlayItem.cid,
-              title: currentPlayItem.title,
-              mvPlayData,
-            });
-            toastError("无法获取音频播放链接");
-          }
-        }
-
-        if (currentPlayItem?.type === "audio" && currentPlayItem?.sid) {
-          const musicPlayData = await getAudioUrl(currentPlayItem.sid);
-          if (musicPlayData?.audioUrl) {
-            if (audio.src !== musicPlayData.audioUrl) {
-              audio.src = musicPlayData.audioUrl;
-              const currentTime = usePlayProgress.getState().currentTime;
-              if (typeof currentTime === "number") {
-                audio.currentTime = currentTime;
-              }
-            }
-            set(state => {
-              const listItem = state.list.find(item => item.id === state.playId);
-              if (listItem) {
-                listItem.audioUrl = musicPlayData.audioUrl;
-                listItem.isLossless = musicPlayData.isLossless;
-              }
-            });
-          } else {
-            log.error("无法获取音频播放链接", {
-              type: "audio",
-              sid: currentPlayItem.sid,
-              title: currentPlayItem.title,
-              musicPlayData,
-            });
-            toastError("无法获取音频播放链接");
-          }
-        }
-      };
-
       return {
         isPlaying: false,
         isMuted: false,
@@ -441,7 +356,7 @@ export const usePlayList = create<State & Action>()(
               }
 
               const currentIndex = get().list.findIndex(item => item.id === get().playId);
-              if (get().playMode === PlayMode.Sequence && currentIndex === get().list.length - 1) {
+              if (get().playMode === PlayMode.Sequence && !get().list.slice(currentIndex + 1).some(row => !row.importNeedsSelection)) {
                 audio.currentTime = 0;
                 audio.pause();
                 return;
@@ -451,8 +366,8 @@ export const usePlayList = create<State & Action>()(
             };
 
             if ("mediaSession" in navigator) {
-              navigator.mediaSession.setActionHandler("play", () => get().togglePlay());
-              navigator.mediaSession.setActionHandler("pause", () => get().togglePlay());
+              navigator.mediaSession.setActionHandler("play", () => { if (audio.paused && loadingRevision !== playbackRevision) void get().togglePlay(); });
+              navigator.mediaSession.setActionHandler("pause", () => { if (!audio.paused || loadingRevision === playbackRevision) void get().togglePlay(); });
               navigator.mediaSession.setActionHandler("previoustrack", () => get().prev());
               navigator.mediaSession.setActionHandler("nexttrack", () => {
                 if (get().list.length > 1) {
@@ -473,22 +388,12 @@ export const usePlayList = create<State & Action>()(
               });
             }
 
-            if (get().playId) {
-              const playItem = get().list.find(item => item.id === get().playId);
-              if (playItem) {
-                await ensureAudioSrcValid();
-
-                const localCurrentTime = usePlayProgress.getState().initCurrentTime();
-                if (localCurrentTime) {
-                  audio.currentTime = localCurrentTime;
-                }
-
-                updateMediaSession({
-                  title: playItem.title,
-                  artist: playItem.ownerName,
-                  cover: playItem.pageCover,
-                });
-              }
+            const { list, nextId, playId } = get();
+            if (nextId && !list.some(item => item.id === nextId && !item.importNeedsSelection)) set({ nextId: undefined });
+            if (playId && !list.some(item => item.id === playId && !item.importNeedsSelection)) {
+              set({ playId: undefined });
+            } else if (playId) {
+              await loadCurrentTrack("restore");
             }
           }
         },
@@ -534,231 +439,120 @@ export const usePlayList = create<State & Action>()(
           }
         },
         togglePlay: async () => {
-          if (get().getPlayItem()?.importNeedsSelection) { toastError("备份缺少准确分集 CID，请补全资料后再播放"); return; }
-          if (!get().list?.length) {
-            return;
-          }
-
-          if (!get().playId) {
-            return;
-          }
-
-          if (audio.paused) {
-            set(state => {
-              state.isPlaying = true;
-            });
-            await ensureAudioSrcValid();
-            await playAudioSafely();
+          selectionRevision++;
+          if (!get().getPlayItem()) return;
+          if (audio.paused && loadingRevision !== playbackRevision) {
+            await loadCurrentTrack("resume");
           } else {
+            playbackRevision++;
             audio.pause();
-            set(state => {
-              state.isPlaying = false;
-            });
+            set({ isPlaying: false });
           }
         },
         setShouldKeepPagesOrderInRandomPlayMode: shouldKeep => {
           set({ shouldKeepPagesOrderInRandomPlayMode: shouldKeep });
         },
-        play: async ({ type, bvid, sid, title, cover, ownerName, ownerMid, id, source, audioUrl }: PlayItem) => {
-          const { list, playId } = get();
-          const currentItem = list?.find(item => item.id === playId);
-          const sanitizedTitle = sanitizeTitle(title);
-          const candidate = { type, bvid, sid, source, id };
-
-          // 当前正在播放，如果暂停了则播放
-          if (isSame(currentItem, candidate)) {
-            if (audio.paused) {
-              await ensureAudioSrcValid();
-              await playAudioSafely();
+        play: async item => {
+          const request = ++selectionRevision;
+          const existing = get().list.find(row => matchesSelection(row, item));
+          if (existing) return get().playListItem(existing.id);
+          if (loadingRevision === playbackRevision) playbackRevision++;
+          let entries = [queueEntry(item)];
+          try {
+            if (item.source !== "local" && !linkedFile(entries[0]) && (!item.cover || !item.ownerName || !item.ownerMid)) {
+              if (item.type === "mv" && item.bvid && !item.cid) entries = await getMVData(item.bvid);
+              if (item.type === "audio" && item.sid) entries = await getAudioData(item.sid);
             }
+          } catch (error) {
+            if (request === selectionRevision) handlePlayError(error);
             return;
           }
-
-          // 列表已存在
-          const existItem = list?.find(item => isSame(item, candidate));
-          if (existItem) {
-            set({ playId: existItem.id });
-            try {
-              await ensureAudioSrcValid();
-              await playAudioSafely();
-            } catch (error) {
-              handlePlayError(error);
-            }
-            return;
-          }
-
-          const isLocal = source === "local";
-          // 新添加项
-          let playItem: PlayData[] =
-            isLocal && id
-              ? [
-                  {
-                    id,
-                    type,
-                    source,
-                    audioUrl,
-                    title: sanitizedTitle,
-                  },
-                ]
-              : [
-                  {
-                    id: idGenerator(),
-                    type,
-                    bvid,
-                    sid,
-                    title: sanitizedTitle,
-                    cover: cover ? formatUrlProtocol(cover) : undefined,
-                    ownerName,
-                    ownerMid,
-                  },
-                ];
-          // 补充缺失信息
-          if (!isLocal && (!cover || !ownerName || !ownerMid)) {
-            if (type === "mv" && bvid) {
-              playItem = await getMVData(bvid);
-            }
-
-            if (type === "audio" && sid) {
-              playItem = await getAudioData(sid);
-            }
-          }
-
-          const nextPlayItem = playItem[0];
-          if (!nextPlayItem) {
-            toastError("播放失败：无法获取播放信息");
-            return;
-          }
-
+          if (request !== selectionRevision) return;
+          if (!entries.length) { toastError("播放失败：无法获取播放信息"); return; }
           set(state => {
-            state.list = [...state.list, ...playItem];
-            state.playId = nextPlayItem.id;
+            state.list.push(...entries);
+            state.playId = entries[0].id;
           });
         },
-        playListItem: async (id: string) => {
-          if (get().list.find(item => item.id === id)?.importNeedsSelection) {
-            toastError("备份缺少准确分集 CID，请补全资料后再播放"); return;
-          }
+        playListItem: async id => {
+          const row = get().list.find(item => item.id === id);
+          if (!row) return;
+          if (row.importNeedsSelection) { toastError("备份缺少准确分集 CID，请补全资料后再播放"); return; }
+          selectionRevision++;
           if (get().playId === id) {
+            if (audio.paused && loadingRevision !== playbackRevision) await loadCurrentTrack("resume");
             return;
           }
-
           set(state => {
             state.playId = id;
-            if (state.nextId === id) {
-              state.nextId = undefined;
-            }
+            if (state.nextId === id) state.nextId = undefined;
           });
         },
-        playList: async items => {
-          const newList = items.map(item => ({
-            ...item,
-            title: sanitizeTitle(item.title),
-            id: item.source === "local" && item.id ? item.id : idGenerator(),
-          }));
-
-          set(state => {
-            state.list = newList;
-            state.playId = newList[0].id;
-          });
+        playList: async (items, keepQueue = false) => {
+          if (!items.length) return;
+          const { list, playId } = get();
+          const selected: PlayData[] = [];
+          const used = new Set<string>();
+          const targets = new Set<string>();
+          for (const item of items) {
+            const target = item.source === "local" ? "local:" + item.id
+              : item.type === "mv" ? "mv:" + item.bvid + ":" + (item.cid ?? "") : "audio:" + item.sid;
+            if (targets.has(target)) continue;
+            targets.add(target);
+            const match = keepQueue ? (list.find(row => row.id === item.id && matchesSelection(row, item))
+              ?? list.find(row => matchesSelection(row, item))) : undefined;
+            const row = match ?? queueEntry(item);
+            if (used.has(row.id) || row.importNeedsSelection) continue;
+            used.add(row.id);
+            selected.push(row);
+          }
+          if (!selected.length) return;
+          selectionRevision++;
+          const remaining = keepQueue ? list.filter(row => !used.has(row.id)) : [];
+          set({ list: [...selected, ...remaining], playId: selected[0].id, nextId: undefined });
+          if (playId === selected[0].id && audio.paused && loadingRevision !== playbackRevision) {
+            await loadCurrentTrack("resume");
+          }
         },
         next: async () => {
+          selectionRevision++;
           const { playMode, list, playId, nextId, shouldKeepPagesOrderInRandomPlayMode } = get();
-
-          if (!list?.length) {
-            return;
-          }
-
-          if (!playId) {
-            return;
-          }
-
-          if (nextId) {
-            set(state => {
-              state.playId = nextId;
-              state.nextId = undefined;
-            });
-            return;
-          }
-
-          const currentIndex = list.findIndex(item => item.id === playId);
-          const nextIndex = (currentIndex + 1) % list.length;
-          switch (playMode) {
-            case PlayMode.Sequence:
-            case PlayMode.Single:
-            case PlayMode.Loop: {
-              if (list.length === 1) {
-                audio.currentTime = 0;
-                await playAudioSafely();
-                break;
-              }
-
-              set(state => {
-                state.playId = list[nextIndex].id;
-              });
-              break;
+          if (!list.length || !playId) return;
+          const current = get().getPlayItem();
+          const available = list.filter(row => !row.importNeedsSelection);
+          if (!available.length) { audio.pause(); toastError("没有可播放的歌曲，请先补全分集"); return; }
+          let next = available.find(row => row.id === nextId && row.id !== playId);
+          if (nextId) set({ nextId: undefined });
+          if (!next && playMode === PlayMode.Random) {
+            if (shouldKeepPagesOrderInRandomPlayMode && current?.pageIndex) {
+              next = available.find(row => row.bvid === current.bvid && row.pageIndex === current.pageIndex! + 1);
             }
-            case PlayMode.Random: {
-              const currentPlayItem = list[currentIndex];
-
-              if (list.length === 1) {
-                audio.currentTime = 0;
-                await playAudioSafely();
-                break;
-              }
-
-              // 保持分集顺序，且当前为分集视频，且不是最后一集
-              if (
-                shouldKeepPagesOrderInRandomPlayMode &&
-                currentPlayItem.pageIndex &&
-                currentPlayItem.pageIndex !== currentPlayItem.totalPage
-              ) {
-                const nextPage = list.find(
-                  item => item.bvid === currentPlayItem.bvid && item.pageIndex === currentPlayItem.pageIndex! + 1,
-                );
-                if (nextPage) {
-                  set({ playId: nextPage.id });
-                  break;
-                }
-              }
-
-              const shuffledList = shuffle(list?.map(item => item.id));
-              const currentIndexInShuffled = shuffledList.findIndex(shuffled => shuffled === playId);
-              const nextShuffledIndex = (currentIndexInShuffled + 1) % shuffledList.length;
-              set(state => {
-                state.playId = shuffledList[nextShuffledIndex];
-              });
-              break;
-            }
+            next ??= shuffle(available.filter(row => row.id !== playId))[0];
           }
+          const index = available.findIndex(row => row.id === playId);
+          next ??= available[(index + 1) % available.length];
+          if (next.id === playId) {
+            get().seek(0);
+            if (audio.paused) await get().playListItem(next.id);
+            return;
+          }
+          await get().playListItem(next.id);
         },
         prev: async () => {
+          selectionRevision++;
           const { playId, list } = get();
-
-          if (!list?.length) {
-            return;
-          }
-
-          if (!playId) {
-            return;
-          }
-
-          const currentIndex = list.findIndex(item => item.id === playId);
-          if (currentIndex === -1) return;
-
-          const prevIndex = (currentIndex - 1 + list.length) % list.length;
-
-          set(state => {
-            state.playId = list[prevIndex].id;
-          });
+          const available = list.filter(row => !row.importNeedsSelection);
+          if (!available.length || !playId) return;
+          const index = available.findIndex(row => row.id === playId);
+          await get().playListItem(available[index > 0 ? index - 1 : available.length - 1].id);
         },
-        addToNext: async ({ type, title, bvid, sid, cover, ownerName, ownerMid, id, source, audioUrl }) => {
-          const sanitizedTitle = sanitizeTitle(title);
-          const candidate = { type, bvid, sid, source, id };
+        addToNext: async candidate => {
+          const { type, bvid, cid, sid, source, cover, ownerName, ownerMid } = candidate;
           const place = (newItems: PlayData[] = []) => {
             const { playId, nextId, list } = get();
             if (isSame(candidate, list.find(item => item.id === playId))) return "current" as const;
             if (isSame(candidate, list.find(item => item.id === nextId))) return "already-next" as const;
-            const existing = list.find(item => isSame(candidate, item));
+            const existing = list.find(item => matchesSelection(item, candidate));
             const items = existing ? [existing] : newItems;
             if (!items.length) return "failed" as const;
             if (!list.length) {
@@ -774,37 +568,10 @@ export const usePlayList = create<State & Action>()(
           const existing = place();
           if (existing !== "failed") return existing;
 
-          let nextPlayItem: PlayData[] =
-            source === "local" && id
-              ? [
-                  {
-                    id,
-                    type,
-                    bvid,
-                    sid,
-                    source,
-                    audioUrl,
-                    title: sanitizedTitle,
-                    cover: cover ? formatUrlProtocol(cover) : undefined,
-                    ownerName,
-                    ownerMid,
-                  },
-                ]
-              : [
-                  {
-                    id: idGenerator(),
-                    type,
-                    bvid,
-                    sid,
-                    title: sanitizedTitle,
-                    cover: cover ? formatUrlProtocol(cover) : undefined,
-                    ownerName,
-                    ownerMid,
-                  },
-                ];
+          let nextPlayItem = [queueEntry(candidate)];
           try {
             if (source !== "local" && (!cover || !ownerName || !ownerMid)) {
-              if (type === "mv" && bvid) nextPlayItem = await getMVData(bvid);
+              if (type === "mv" && bvid && !cid) nextPlayItem = await getMVData(bvid);
               if (type === "audio" && sid) nextPlayItem = await getAudioData(sid);
             }
           } catch {
@@ -813,105 +580,39 @@ export const usePlayList = create<State & Action>()(
           // The user may have switched songs or edited the queue while details loaded.
           return place(nextPlayItem);
         },
-        addList: async items => {
-          const { list, playId } = get();
-          if (list.length === 0) {
-            get().playList(items);
-            return;
+        addList: items => {
+          const { list } = get();
+          const additions: PlayData[] = [];
+          for (const item of items) {
+            if (list.some(row => matchesSelection(row, item)) || additions.some(row => matchesSelection(row, item))) continue;
+            additions.push(queueEntry(item));
           }
-
-          const currentItem = list.find(item => item.id === playId);
-
-          const paddingItems = items
-            .filter(item => {
-              if (currentItem && isSame(item, currentItem)) {
-                return false;
-              }
-              return !list.some(existing => isSame(existing, item));
-            })
-            .map(item => ({
-              ...item,
-              title: sanitizeTitle(item.title),
-              id: item.source === "local" && item.id ? item.id : idGenerator(),
-            }));
-
-          if (paddingItems.length === 0) {
-            return;
-          }
-
-          set({
-            list: [...list, ...paddingItems],
-          });
+          if (additions.length) set(list.length ? { list: [...list, ...additions] } : { list: additions, playId: additions[0].id, nextId: undefined });
+          return additions.length;
         },
-        delPage: async id => {
-          if (get().list.length === 1) {
-            get().clear();
+        delPage: id => get().removeItems([id]),
+        del: id => get().removeItems([id]),
+        removeItems: ids => {
+          const { list, playId, nextId } = get();
+          const remove = new Set(ids);
+          const kept = list.filter(row => !remove.has(row.id));
+          if (kept.length === list.length) return;
+          if (!kept.length) { get().clear(); return; }
+          const queued = kept.find(row => row.id === nextId && !row.importNeedsSelection);
+          if (!playId || !remove.has(playId)) {
+            set({ list: kept, nextId: queued?.id });
             return;
           }
-
-          if (id === get().playId) {
-            try {
-              await get().next();
-            } catch (error) {
-              handlePlayError(error);
-            }
-          }
-
-          set(state => {
-            const removeIndex = state.list.findIndex(item => item.id === id);
-            if (removeIndex !== -1) {
-              state.list.splice(removeIndex, 1);
-            }
-          });
-        },
-        del: async id => {
-          if (get().list.length === 1) {
-            get().clear();
-            return;
-          }
-
-          const { playId, list } = get();
-          const playItem = list.find(item => item.id === playId);
-          const removedItem = list.find(item => item.id === id);
-
-          if (isSame(playItem, removedItem)) {
-            if (removedItem?.type === "audio") {
-              try {
-                await get().next();
-              } catch (error) {
-                handlePlayError(error);
-              }
-            } else {
-              if (list.some(item => !isSame(item, removedItem))) {
-                const lastIndex = list.findLastIndex(item => isSame(item, removedItem));
-                if (lastIndex !== -1) {
-                  const nextPlayIndex = (lastIndex + 1) % list.length;
-                  set(state => {
-                    state.playId = state.list[nextPlayIndex].id;
-                  });
-                }
-              } else {
-                get().clear();
-                return;
-              }
-            }
-          }
-
-          set(state => {
-            remove(state.list, item => isSame(item, removedItem));
-          });
+          const index = list.findIndex(row => row.id === playId);
+          const next = queued ?? list.slice(index + 1).find(row => !remove.has(row.id) && !row.importNeedsSelection)
+            ?? kept.find(row => !row.importNeedsSelection);
+          set({ list: kept, playId: next?.id, nextId: undefined });
         },
         clear: () => {
-          const currentPlayItem = get().getPlayItem?.();
-          if (shouldReportPlayRecord(currentPlayItem)) {
-            endPlayReport();
-          }
-          if (audio) {
-            audio.src = "";
-            if (!audio.paused) {
-              audio.pause();
-            }
-          }
+          selectionRevision++;
+          playbackRevision++;
+          if (!audio.paused) audio.pause();
+          audio.src = "";
           set(state => {
             state.isPlaying = false;
             state.duration = undefined;
@@ -946,208 +647,132 @@ export const usePlayList = create<State & Action>()(
   ),
 );
 
-async function refreshCurrentAudioSource(): Promise<boolean> {
-  const { getPlayItem } = usePlayList.getState?.() ?? {};
-  const playItem = getPlayItem?.();
-
-  if (!playItem) {
-    return false;
-  }
-
+// Use one guarded path for startup, resume, track switches and expired URLs.
+async function loadCurrentTrack(mode: "switch" | "restore" | "resume", networkOnly = false) {
+  const item = usePlayList.getState().getPlayItem();
+  if (!item) return;
+  if (item.importNeedsSelection) { toastError("备份缺少准确分集 CID，请补全资料后再播放"); return; }
+  const revision = ++playbackRevision;
+  const current = () => revision === playbackRevision && usePlayList.getState().playId === item.id;
+  if (mode !== "restore") loadingRevision = revision;
   try {
-    if (playItem.type === "mv" && playItem.bvid && playItem.cid) {
-      const mvPlayData = await getDashUrl(playItem.bvid, playItem.cid);
-      if (mvPlayData?.audioUrl) {
-        audio.src = mvPlayData.audioUrl;
-        usePlayList.setState(state => {
-          const listItem = state.list.find(item => item.id === state.playId);
-          if (listItem) {
-            listItem.audioUrl = mvPlayData.audioUrl;
-            listItem.videoUrl = mvPlayData.videoUrl;
-            listItem.isLossless = mvPlayData.isLossless;
-            listItem.isDolby = mvPlayData.isDolby;
+    let track = item;
+    if (item.source !== "local" && item.type === "mv" && item.bvid && !item.cid) {
+      const [first, ...others] = await getMVData(item.bvid);
+      if (!current()) return;
+      if (!first?.cid) throw new Error("无法获取视频分集");
+      // Keep the selected row ID. Do not trigger a second playback subscription.
+      track = { ...first, id: item.id };
+      usePlayList.setState(state => {
+        const index = state.list.findIndex(row => row.id === item.id);
+        if (index < 0) return;
+        const existing = new Set(state.list.filter(row => row.bvid === item.bvid).map(row => row.cid));
+        state.list.splice(index, 1, track, ...others.filter(row => !existing.has(row.cid)));
+      });
+    }
+    if (!current()) return;
+    audio.onerror = null;
+    const startTime = mode === "restore" ? usePlayProgress.getState().initCurrentTime()
+      : mode === "resume" ? usePlayProgress.getState().currentTime : 0;
+    const local = track.source === "local";
+    const linked = networkOnly ? undefined : linkedFile(track);
+    const wasLinked = useLocalSources.getState().playingId === track.id;
+    const metadata = { title: track.pageTitle || track.title, artist: track.ownerName, cover: track.pageCover || track.cover };
+    if (linked) {
+      const fileUrl = await resolveLinkedSource(track, linked).catch(() => undefined);
+      if (!current()) return;
+      if (fileUrl) {
+        // Retain the online identity for lyrics, favorites and the queue. Never persist the local URL on this row.
+        if (!wasLinked) endPlayReport();
+        useLocalSources.setState({ playingId: track.id });
+        try {
+          if (mode === "switch" || audio.src !== fileUrl || audio.error) {
+            audio.src = fileUrl;
+            audio.load();
           }
-        });
-        return true;
+          audio.currentTime = startTime;
+          updateMediaSession(metadata);
+          if (mode === "restore") return;
+          await audio.play();
+          if (!current()) return;
+          audio.onerror = () => {
+            if (!current() || !audio.error || audio.error.code === 1 || audio.src !== fileUrl) return;
+            addToast({ title: "本地音频无法继续播放，正在切换至网络来源", color: "warning" });
+            void loadCurrentTrack("resume", true);
+          };
+          return;
+        } catch (error) {
+          if (!current()) return;
+          const reason = (error as DOMException)?.name;
+          if (reason === "AbortError" || reason === "NotAllowedError") throw error;
+        }
+      }
+      if (mode !== "restore" && linked === linkedFile(track)) {
+        addToast({ title: "关联文件不可用，正在尝试网络来源", color: "warning" });
       }
     }
-
-    if (playItem.type === "audio" && playItem.sid) {
-      const musicPlayData = await getAudioUrl(playItem.sid);
-      if (musicPlayData?.audioUrl) {
-        audio.src = musicPlayData.audioUrl;
-        usePlayList.setState(state => {
-          const listItem = state.list.find(item => item.id === state.playId);
-          if (listItem) {
-            listItem.audioUrl = musicPlayData.audioUrl;
-            listItem.isLossless = musicPlayData.isLossless;
-          }
+    const switchingToNetwork = useLocalSources.getState().playingId === track.id;
+    if (switchingToNetwork) useLocalSources.setState({ playingId: undefined });
+    if ((mode === "switch" || (mode === "resume" && switchingToNetwork)) && shouldReportPlayRecord(track)) {
+      void beginPlayReport(track);
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let url = track.audioUrl;
+      if (!local && (attempt || !isUrlValid(url))) {
+        let patch: Partial<PlayData>;
+        if (track.type === "mv" && track.bvid && track.cid) {
+          const media = await getDashUrl(track.bvid, track.cid);
+          patch = { audioUrl: media?.audioUrl, videoUrl: media?.videoUrl, isLossless: media?.isLossless, isDolby: media?.isDolby };
+        } else if (track.type === "audio" && track.sid) {
+          const media = await getAudioUrl(track.sid);
+          patch = { audioUrl: media?.audioUrl, isLossless: media?.isLossless };
+        } else throw new Error("歌曲缺少播放标识");
+        if (!current()) return;
+        url = patch.audioUrl;
+        if (url) usePlayList.setState(state => {
+          const row = state.list.find(row => row.id === item.id);
+          if (row) Object.assign(row, patch);
         });
-        return true;
+      }
+      if (!current()) return;
+      if (!url) throw new Error("无法获取音频播放链接");
+      if (mode === "switch" || attempt || audio.src !== url) {
+        audio.src = url;
+        audio.load();
+      }
+      audio.currentTime = startTime;
+      updateMediaSession(metadata);
+      if (mode === "restore") return;
+      try {
+        await audio.play();
+        return;
+      } catch (error) {
+        if (!current()) return;
+        if (local || attempt || (error as DOMException)?.name !== "NotSupportedError") throw error;
       }
     }
-  } catch (refreshError) {
-    log.error("刷新播放链接失败", {
-      playItem,
-      refreshError,
-    });
-    handlePlayError(refreshError);
+  } catch (error) {
+    if (current()) {
+      usePlayList.setState({ isPlaying: false });
+      handlePlayError(error);
+    }
+  } finally {
+    if (loadingRevision === revision) loadingRevision = undefined;
   }
-
-  return false;
 }
 
-function resetAudioAndPlay(url: string) {
-  audio.src = url;
-  audio.currentTime = 0;
-  audio.load();
-  void playAudioSafely();
-}
-
-// 切换歌曲时，更新当前播放的歌曲信息
-usePlayList.subscribe(async (state, prevState) => {
-  if (state.playId !== prevState.playId) {
-    if (!state.playId) {
-      const prevPlayItem = prevState.list.find(item => item.id === prevState.playId);
-      if (shouldReportPlayRecord(prevPlayItem)) {
-        endPlayReport();
-      }
-    }
-
-    if (audio && !audio.paused) {
-      audio.pause();
-      audio.currentTime = 0;
-    }
-    // 切换歌曲
-    if (state.playId) {
-      const playItem = state.list.find(item => item.id === state.playId);
-      if (playItem?.importNeedsSelection) { toastError("备份缺少准确分集 CID，请补全资料后再播放"); return; }
-      if (playItem) {
-        if (shouldReportPlayRecord(playItem)) {
-          void beginPlayReport(playItem);
-        }
-      }
-      if (playItem?.source === "local" && playItem?.audioUrl && audio.paused) {
-        resetAudioAndPlay(playItem.audioUrl);
-        return;
-      }
-      if (isUrlValid(playItem?.audioUrl) && audio.paused) {
-        resetAudioAndPlay(playItem.audioUrl);
-        return;
-      }
-
-      if (playItem?.type === "mv") {
-        if (playItem?.bvid && playItem?.cid) {
-          const mvPlayData = await getDashUrl(playItem.bvid, playItem.cid);
-          if (mvPlayData?.audioUrl) {
-            resetAudioAndPlay(mvPlayData?.audioUrl);
-
-            updateMediaSession({
-              title: playItem.pageTitle || playItem.title,
-              artist: playItem.ownerName,
-              cover: playItem.pageCover,
-            });
-
-            usePlayList.setState(state => {
-              const listItem = state.list.find(item => item.id === state.playId);
-              if (listItem) {
-                listItem.audioUrl = mvPlayData?.audioUrl;
-                listItem.videoUrl = mvPlayData?.videoUrl;
-                listItem.isLossless = mvPlayData?.isLossless;
-                listItem.isDolby = mvPlayData?.isDolby;
-              }
-            });
-          } else {
-            log.error("无法获取音频播放链接", {
-              type: "mv",
-              bvid: playItem.bvid,
-              cid: playItem.cid,
-              title: playItem.title,
-              mvPlayData,
-            });
-            toastError("无法获取音频播放链接");
-          }
-        } else if (playItem?.bvid) {
-          const mvData = await getMVData(playItem.bvid);
-          const [firstMV, ...restMV] = mvData;
-          if (firstMV?.cid) {
-            const mvPlayData = await getDashUrl(playItem.bvid, firstMV.cid);
-            if (mvPlayData?.audioUrl) {
-              resetAudioAndPlay(mvPlayData?.audioUrl);
-
-              updateMediaSession({
-                title: firstMV.pageTitle || firstMV.title,
-                artist: firstMV.ownerName,
-                cover: firstMV.pageCover,
-              });
-
-              usePlayList.setState(state => {
-                const listItemIndex = state.list.findIndex(item => item.id === state.playId);
-                state.list.splice(
-                  listItemIndex,
-                  1,
-                  {
-                    ...firstMV,
-                    ...{
-                      audioUrl: mvPlayData?.audioUrl,
-                      videoUrl: mvPlayData?.videoUrl,
-                      isLossless: mvPlayData?.isLossless,
-                      isDolby: mvPlayData?.isDolby,
-                    },
-                  },
-                  ...restMV,
-                );
-                state.playId = firstMV.id;
-              });
-            } else {
-              log.error("无法获取音频播放链接", {
-                type: "mv",
-                bvid: playItem.bvid,
-                cid: firstMV.cid,
-                title: firstMV.title,
-                mvPlayData,
-              });
-              toastError("无法获取音频播放链接");
-            }
-          } else {
-            log.error("无法获取音频播放链接", {
-              type: "mv",
-              bvid: playItem.bvid,
-              title: playItem.title,
-              mvData,
-            });
-            toastError("无法获取音频播放链接");
-          }
-        }
-      }
-
-      if (playItem?.type === "audio" && playItem?.sid) {
-        const musicPlayData = await getAudioUrl(playItem.sid);
-        if (musicPlayData?.audioUrl) {
-          resetAudioAndPlay(musicPlayData?.audioUrl);
-
-          updateMediaSession({
-            title: playItem.title,
-            artist: playItem.ownerName,
-            cover: playItem.pageCover,
-          });
-
-          usePlayList.setState(state => {
-            const listItem = state.list.find(item => item.id === state.playId);
-            if (listItem) {
-              listItem.audioUrl = musicPlayData?.audioUrl;
-            }
-          });
-        } else {
-          log.error("无法获取音频播放链接", {
-            type: "audio",
-            sid: playItem.sid,
-            title: playItem.title,
-            musicPlayData,
-          });
-          toastError("无法获取音频播放链接");
-        }
-      }
-    }
-  }
+usePlayList.subscribe((state, prevState) => {
+  if (state.playId === prevState.playId) return;
+  selectionRevision++;
+  playbackRevision++;
+  if (!audio.paused) audio.pause();
+  if (audio.src && Number.isFinite(audio.duration)) audio.currentTime = 0;
+  usePlayProgress.getState().setCurrentTime(0);
+  usePlayList.setState({ duration: undefined, isPlaying: false });
+  const track = state.getPlayItem();
+  audio.onerror = null;
+  if (shouldReportPlayRecord(prevState.list.find(row => row.id === prevState.playId))) endPlayReport();
+  if (useLocalSources.getState().playingId) useLocalSources.setState({ playingId: undefined });
+  if (!track) return;
+  void loadCurrentTrack("switch");
 });

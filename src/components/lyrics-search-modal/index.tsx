@@ -1,3 +1,4 @@
+import { notifyLyricsChanged } from "../current-lyric/changes";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Input, Modal, ModalBody, ModalContent, ModalHeader, Tab, Tabs, addToast } from "@heroui/react";
@@ -120,9 +121,10 @@ const LyricsSearchModal = ({ isOpen, onOpenChange, onLyricsAdopted }: Props) => 
         const store = await window.electron.getStore(StoreNameMap.LyricsCache);
         const key = `${current.bvid}-${current.cid}`;
         const prev = store?.[key] || {};
-        const nextStore = { ...(store ?? {}), [key]: { ...prev, ...nextLyrics } };
+        const nextStore = { [key]: { ...prev, ...nextLyrics } };
         await window.electron.setStore(StoreNameMap.LyricsCache, nextStore);
-        onLyricsAdopted?.(lyricsText, tLyricsText);
+        notifyLyricsChanged(key);
+        if (current.id === getPlayItem()?.id) onLyricsAdopted?.(lyricsText, tLyricsText);
         return true;
       } catch {
         addToast({ title: "歌词保存失败", color: "danger" });

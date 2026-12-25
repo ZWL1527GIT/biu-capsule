@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef, type CSSProperties, type ReactNode, type PointerEvent } from "react";
 import "./style.css";
-import { TaskbarInline } from "./inline";
 import { useCapsuleAppearance, useCapsuleClickThrough } from "./appearance";
 
 export interface CapsuleViewProps {
@@ -11,7 +10,6 @@ export interface CapsuleViewProps {
   volumeControl?: ReactNode;
   cover?: ReactNode;
   progress?: ReactNode;
-  fraction?: number;
   isPlaying: boolean;
   isSingle?: boolean;
   onPrevious: () => void;
@@ -29,7 +27,6 @@ export function CapsuleView({
   volumeControl,
   cover,
   progress,
-  fraction,
   isPlaying,
   isSingle = false,
   onPrevious,
@@ -81,12 +78,10 @@ export function CapsuleView({
   useEffect(() => {
     // Keep the native window until the fade has completed, then remove its hit area.
     if (expanded) { setUpperRowsPresent(true); onDetailsChange?.(true); return; }
-    const timer = setTimeout(() => { setUpperRowsPresent(false); onDetailsChange?.(false); }, 450);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const timer = setTimeout(() => { setUpperRowsPresent(false); onDetailsChange?.(false); }, reduced ? 0 : 285);
     return () => clearTimeout(timer);
   }, [expanded, onDetailsChange]);
-  if (new URLSearchParams(window.location.search).get("inline") === "1") {
-    return <TaskbarInline title={title} lyric={lyric} cover={cover} fraction={fraction} spectrumEnabled={isPlaying && width >= 284} />;
-  }
   return (
     <section className="taskbar-capsule window-drag" data-expanded={expanded} data-click-through={clickThrough} tabIndex={clickThrough ? -1 : 0} style={{ "--capsule-lyric-size": `${effectiveFont}px`, "--capsule-bg": appearance.background, "--capsule-fg": appearance.foreground, "--capsule-alpha": `${appearance.opacity}%` } as CSSProperties}
       onMouseEnter={() => setHovered(true)}

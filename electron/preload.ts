@@ -23,7 +23,7 @@ const api: ElectronAPI = {
   searchLrclibLyrics: params => ipcRenderer.invoke(channel.lyrics.searchLrclib, params),
   setProxySettings: proxySettings => ipcRenderer.invoke(channel.app.setProxySettings, proxySettings),
   verifyLocalDuplicates: () => ipcRenderer.invoke(channel.localMusic.duplicates),
-  scanLocalMusic: dirs => ipcRenderer.invoke(channel.localMusic.scan, dirs),
+  scanLocalMusic: (dirs, fileIds, forLibrary) => ipcRenderer.invoke(channel.localMusic.scan, dirs, fileIds, forLibrary),
   deleteLocalMusicFile: filePath => ipcRenderer.invoke(channel.localMusic.deleteFile, filePath),
   // 监听来自主进程的导航事件，并将路径回调给渲染端
   navigate: cb => {
@@ -188,6 +188,13 @@ const api: ElectronAPI = {
     ipcRenderer.on("window:taskbar-theme", listener);
     return () => ipcRenderer.removeListener("window:taskbar-theme", listener);
   },
+  onTaskbarPanelDismiss: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("window:taskbar-panel-dismiss", listener);
+    return () => ipcRenderer.removeListener("window:taskbar-panel-dismiss", listener);
+  },
+  setTaskbarWidth: (width: number) => ipcRenderer.invoke(channel.window.taskbarWidth, width),
+  toggleTaskbarPanel: () => ipcRenderer.invoke(channel.window.toggleTaskbarPanel),
   taskbarInlineStatus: () => ipcRenderer.invoke(channel.window.taskbarInlineStatus),
   capsuleBackupWidth: (width?: number) => ipcRenderer.invoke(channel.window.capsuleBackupWidth, width),
   capsuleClickThrough: (next?: boolean) => ipcRenderer.invoke(channel.window.capsuleClickThrough, next),

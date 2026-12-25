@@ -50,6 +50,8 @@ export function registerStoreHandlers() {
       }
     } catch (err) {
       log.error(`[store:set] Error setting store ${String(name)}:`, err);
+      // Lyric settings must not acknowledge a failed persistence operation.
+      if (name === StoreNameMap.LyricsCache) throw new Error("Unable to save lyric preferences");
     }
   });
 

@@ -1,3 +1,4 @@
+import { defaultTaskbarLayout, defaultTaskbarWidth, validTaskbarLayout, validTaskbarWidth } from "@shared/taskbar-layout";
 import { useEffect, useRef, useState } from "react";
 
 const defaultAppearance = { background: "#202127", foreground: "#f5f5f7", opacity: 100 };
@@ -53,15 +54,40 @@ const readTaskbarColour = () => {
   catch { return "auto"; }
 };
 const readMaterial = (): TaskbarMaterial => {
-  try { const saved = localStorage.getItem(materialKey); return saved === "solid" || saved === "translucent" ? saved : "transparent"; }
+  try { const saved = localStorage.getItem(materialKey); return saved === "solid" || saved === "transparent" ? saved : "translucent"; }
   catch { return "transparent"; }
 };
+export type TaskbarSize = 12 | 13 | 14;
+const layoutKey = "biu-taskbar-layout";
+function readLayout() {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(layoutKey) ?? "null");
+    if (validTaskbarLayout(value)) return value;
+  } catch { /* A bad layout must not reset the user's other appearance settings. */ }
+  return defaultTaskbarLayout;
+}
+
+function readTaskbarOptions() {
+  try {
+    const width = Number(localStorage.getItem("biu-taskbar-width"));
+    const size = Number(localStorage.getItem("biu-taskbar-font-size"));
+    return {
+      layout: readLayout(),
+      width: validTaskbarWidth(width) ? width : defaultTaskbarWidth,
+      size: (size === 12 || size === 14 ? size : 13) as TaskbarSize,
+      coverTint: localStorage.getItem("biu-taskbar-cover-tint") !== "false",
+      spectrum: localStorage.getItem("biu-taskbar-spectrum-visible") !== "false",
+    };
+  } catch { return { layout: defaultTaskbarLayout, width: defaultTaskbarWidth, size: 13 as TaskbarSize, spectrum: true, coverTint: true }; }
+}
+
 export function useTaskbarMaterial() {
+  const [options, setOptions] = useState(readTaskbarOptions);
   const [material, setMaterial] = useState(readMaterial);
   const [colour, setColour] = useState(readTaskbarColour);
   const bus = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
-    const reload = () => { setMaterial(readMaterial()); setColour(readTaskbarColour()); };
+    const reload = () => { setMaterial(readMaterial()); setColour(readTaskbarColour()); setOptions(readTaskbarOptions()); };
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(materialKey) : null;
     bus.current = channel;
     channel?.addEventListener("message", reload);
@@ -77,7 +103,18 @@ export function useTaskbarMaterial() {
     setColour(next);
     try { localStorage.setItem(taskbarColourKey, next); bus.current?.postMessage(null); } catch { /* Storage unavailable. */ }
   };
-  return { material, colour, changeColour, changeMaterial: (next: TaskbarMaterial) => {
+  const changeOptions = (patch: Partial<typeof options>) => {
+    setOptions(previous => ({ ...previous, ...patch }));
+    try {
+      if (validTaskbarLayout(patch.layout)) localStorage.setItem(layoutKey, JSON.stringify(patch.layout));
+      if (validTaskbarWidth(patch.width)) localStorage.setItem("biu-taskbar-width", String(patch.width));
+      if (patch.size !== undefined) localStorage.setItem("biu-taskbar-font-size", String(patch.size));
+      if (patch.coverTint !== undefined) localStorage.setItem("biu-taskbar-cover-tint", String(patch.coverTint));
+      if (patch.spectrum !== undefined) localStorage.setItem("biu-taskbar-spectrum-visible", String(patch.spectrum));
+      bus.current?.postMessage(null);
+    } catch { /* Keep this window usable without storage. */ }
+  };
+  return { material, colour, options, changeOptions, changeColour, changeMaterial: (next: TaskbarMaterial) => {
     setMaterial(next);
     try { localStorage.setItem(materialKey, next); bus.current?.postMessage(null); }
     catch { /* Do not prevent the current session's selection. */ }

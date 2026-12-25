@@ -118,19 +118,18 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
       ownerMid: item.mid,
     }));
 
-    await usePlayList.getState().addList(items);
-    addToast({ title: `已添加 ${items.length} 首到播放列表`, color: "success" });
+    await usePlayList.getState().playList(items, true);
   }, [list]);
 
   const selectedItems = list.filter(item => selected.has(item.bvid));
-  const toPlay = (item: SearchVideoItem) => ({ id: item.bvid, type: "mv" as const, bvid:item.bvid, title:item.title, cover:formatUrlProtocol(item.pic), ownerName:item.author, ownerMid:item.mid });
+  const toPlay = (item: SearchVideoItem) => ({ id: item.bvid, type: "mv" as const, bvid:item.bvid, aid: item.aid ? String(item.aid) : undefined, title:item.title, cover:formatUrlProtocol(item.pic), ownerName:item.author, ownerMid:item.mid });
   const batch = async (download: boolean) => {
     if (actionLock.current || !selectedItems.length) return;
     actionLock.current=true; setBusy(true);
     const request=epoch.current;
     try {
       const items=selectedItems.map(toPlay);
-      if (!download) { await usePlayList.getState().playList(items); return; }
+      if (!download) { await usePlayList.getState().playList(items, true); return; }
       const existing=await window.electron.getMediaDownloadTaskList();
       const {tasks,skipped}=await planBatchDownload(items,downloadType,existing,async bvid=>{
         const response=await getPlayerPagelist({bvid});
@@ -166,10 +165,11 @@ export default function SearchVideo({ keyword, getScrollElement }: SearchVideoPr
         addToast({ title, color: result === "failed" ? "danger" : "success" });
         break;
       }
-      case "add-to-playlist":
-        usePlayList.getState().addList([musicItem]);
-        addToast({ title: "已添加到播放列表", color: "success" });
+      case "add-to-playlist": {
+        const added = usePlayList.getState().addList([musicItem]);
+        addToast({ title: added ? "已添加到播放列表" : "已在播放列表中", color: "success" });
         break;
+      }
       case "favorite":
         useModalStore.getState().onOpenFavSelectModal({
           rid: item.aid,

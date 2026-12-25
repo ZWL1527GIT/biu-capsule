@@ -41,13 +41,19 @@ export const songKeyOf = (item: {
   id?: string;
   type?: "mv" | "audio";
   bvid?: string;
+  cid?: string;
   sid?: number;
   source?: "local" | "online";
 }) => {
   if (item.source === "local") return `local:${item.id}`;
-  if (item.type === "mv") return `mv:${item.bvid}`;
+  if (item.type === "mv") return item.cid ? `mv:${item.bvid}:${item.cid}` : `mv:${item.bvid}`;
   return `audio:${item.sid}`;
 };
+
+// Existing BVID-only groups are inherited until a part is explicitly reassigned or removed.
+export function groupOf(item: Parameters<typeof songKeyOf>[0], assignments: Record<string, string>) {
+  return assignments[songKeyOf(item)] ?? (item.type === "mv" && item.cid ? assignments["mv:" + item.bvid] : undefined);
+}
 
 /**
  * 播放列表分组状态。用 zustand + persist 落到本地（localStorage），重启应用不丢。
@@ -89,6 +95,7 @@ export const usePlaylistGroups = create<PlaylistGroupsState & PlaylistGroupsActi
         set(state => {
           const assignments = { ...state.assignments };
           if (groupId) assignments[songKey] = groupId;
+          else if (songKey.startsWith("mv:") && songKey.split(":").length === 3) assignments[songKey] = "";
           else delete assignments[songKey];
           return { assignments };
         }),

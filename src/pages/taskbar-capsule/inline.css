@@ -1,0 +1,282 @@
+html:has(.taskbar-live), body:has(.taskbar-live), #root:has(.taskbar-live) {
+  background: transparent !important;
+  overflow: hidden;
+}
+.taskbar-live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  width: 100vw;
+  height: 100vh;
+  padding-inline: 2px;
+  box-sizing: border-box;
+  -webkit-app-region: no-drag;
+}
+.taskbar-inline-lyric {
+  --copy-left: 41px;
+  --ink: #f6f7fb;
+  --surface: rgb(17 21 29 / 62%);
+  --edge: rgb(255 255 255 / 12%);
+  --accent: var(--cover-dark, #91e1ce);
+  container-type: inline-size;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px 0 4px;
+  border-radius: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  user-select: none;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font: 500 var(--inline-size, 13px)/18px "Segoe UI Variable Text", "Microsoft YaHei UI", system-ui, sans-serif;
+}
+.taskbar-inline-lyric[data-system-dark="false"] {
+  --ink: #18222c;
+  --surface: rgb(255 255 255 / 68%);
+  --edge: rgb(13 29 46 / 10%);
+  --accent: var(--cover-light, #08776c);
+}
+.taskbar-inline-lyric[data-material="solid"] { --surface: #21262e; }
+.taskbar-inline-lyric[data-material="solid"][data-system-dark="false"] { --surface: #fafbfd; }
+/* Retain a single alpha step so Windows still hit-tests the transparent surface. */
+.taskbar-inline-lyric[data-material="transparent"] { --surface: rgb(0 0 0 / 0.4%); box-shadow: none; }
+/* Skins decorate the chosen material without replacing the user's text color. */
+.taskbar-inline-lyric[data-skin="minimal"] {
+  box-shadow: none;
+  border-radius: 9px;
+  gap: 7px;
+  --copy-left: 39px;
+}
+.taskbar-inline-lyric[data-skin="minimal"] .taskbar-inline-cover { border-radius: 6px; }
+.taskbar-inline-lyric[data-skin="frost"]:not([data-material="transparent"]) {
+  background-image: linear-gradient(160deg, #ffffff20, transparent 55%, color-mix(in srgb, var(--accent) 12%, transparent));
+  box-shadow: inset 0 1px #ffffff38, inset 0 0 0 1px var(--edge);
+}
+.taskbar-inline-lyric[data-skin="frost"] .taskbar-inline-cover { border-radius: 10px; }
+.taskbar-inline-lyric[data-skin="vinyl"] .taskbar-inline-cover {
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #11141a 0 1px, #363941 1px 2px);
+  box-shadow: inset 0 0 0 1px #ffffff36;
+}
+.taskbar-inline-lyric[data-skin="vinyl"] .taskbar-inline-cover > * {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  animation: taskbar-record 16s linear infinite paused;
+}
+.taskbar-inline-lyric[data-skin="vinyl"][data-playing="true"] .taskbar-inline-cover > * { animation-play-state: running; }
+.taskbar-inline-lyric[data-skin="flow"]:not([data-material="transparent"]) {
+  background-image: linear-gradient(112deg, color-mix(in srgb, var(--accent) 24%, transparent), transparent 40%,
+    color-mix(in srgb, var(--accent) 16%, transparent) 70%, transparent);
+  background-size: 220% 100%;
+  animation: taskbar-flow 8s ease-in-out infinite alternate paused;
+}
+.taskbar-inline-lyric[data-skin="flow"][data-playing="true"] { animation-play-state: running; }
+@keyframes taskbar-record { to { transform: rotate(360deg); } }
+@keyframes taskbar-flow { to { background-position: 100% 0; } }
+.taskbar-inline-lyric[data-cover="false"] { --copy-left: 13px; padding-left: var(--copy-left); }
+.taskbar-inline-open {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 1;
+}
+.taskbar-inline-cover {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  overflow: hidden;
+}
+button.taskbar-inline-cover { border: 0; padding: 0; cursor: pointer; position: relative; }
+button.taskbar-inline-cover:hover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.taskbar-inline-cover .taskbar-capsule-cover { width: 100%; height: 100%; animation: none; }
+.taskbar-inline-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.taskbar-inline-copy { min-width: 0; flex: 1; }
+.taskbar-inline-line, .taskbar-inline-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 140ms ease;
+}
+.taskbar-inline-line { color: var(--inline-lyric-colour, inherit); }
+.taskbar-inline-line > * { font: inherit; color: inherit; text-align: left; }
+.taskbar-text-track [data-word] { transition: opacity 150ms ease; }
+.taskbar-inline-lyric [hidden] { display: none !important; }
+.taskbar-inline-title {
+  position: absolute;
+  inset: 7px 85px auto var(--copy-left);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+.taskbar-inline-spectrum {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  color: var(--accent);
+  transition: opacity 120ms, color 240ms;
+}
+.taskbar-inline-spectrum i {
+  width: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: height 155ms linear;
+}
+.taskbar-inline-controls {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  z-index: 2;
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms;
+}
+.taskbar-inline-controls > :is(button, span) {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.taskbar-inline-controls button:disabled { opacity: .32; cursor: default; }
+.taskbar-inline-controls button:hover:enabled,
+.taskbar-inline-controls button:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); }
+.taskbar-inline-controls button:active:enabled { transform: scale(.93); }
+.taskbar-inline-lyric[data-has-track="true"]:not([data-progress="false"])::after {
+  content: "";
+  position: absolute;
+  inset: auto 18px 4px var(--copy-left);
+  pointer-events: none;
+  height: 1px;
+  border-radius: 2px;
+  opacity: .68;
+  background: linear-gradient(to right, var(--accent) var(--inline-play-progress), color-mix(in srgb, var(--ink) 14%, transparent) var(--inline-play-progress));
+}
+.taskbar-inline-seek {
+  position: absolute;
+  left: var(--copy-left);
+  bottom: 0;
+  z-index: 3;
+  width: calc(100% - 18px - var(--copy-left));
+  height: 8px;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.taskbar-inline-lyric[data-controls="always"] .taskbar-inline-controls {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  flex: none;
+  margin-right: -6px;
+  transform: translateY(-2px);
+}
+.taskbar-inline-lyric[data-controls="off"] .taskbar-inline-controls,
+.taskbar-inline-lyric[data-progress="false"] .taskbar-inline-seek,
+.taskbar-inline-lyric[data-cover="false"] .taskbar-inline-cover { display: none; }
+.taskbar-inline-lyric[data-feedback="true"] .taskbar-inline-line { opacity: 0; }
+.taskbar-inline-lyric[data-feedback="true"] .taskbar-inline-title { opacity: 1; }
+.taskbar-inline-lyric[data-feedback="true"][data-controls="off"] .taskbar-inline-title { right: 40px; }
+.taskbar-inline-lyric[data-interactive="true"][data-controls="hover"]:is(:hover, :focus-visible, :has(:focus-visible)) {
+  & .taskbar-inline-line, & .taskbar-inline-spectrum { opacity: 0; }
+  & .taskbar-inline-controls, & .taskbar-inline-title { opacity: 1; }
+  & .taskbar-inline-controls { pointer-events: auto; }
+  &::after { opacity: 1; height: 2px; }
+}
+@container (max-width: 322px) {
+  .taskbar-inline-lyric[data-controls="always"] .taskbar-inline-spectrum { display: none; }
+}
+@container (max-width: 210px) {
+  .taskbar-inline-lyric[data-controls="always"] .taskbar-inline-controls > :not(:nth-child(2)) { display: none; }
+  .taskbar-inline-lyric[data-controls="always"] .taskbar-inline-title { right: 40px; }
+}
+@container (max-width: 258px) { .taskbar-inline-spectrum { display: none; } }
+@container (max-width: 178px) {
+  .taskbar-inline-lyric[data-controls="hover"] .taskbar-inline-title { display: none; }
+  .taskbar-inline-title { font-size: 11px; }
+  .taskbar-inline-lyric[data-cover="false"][data-controls="hover"]:hover .taskbar-inline-open::before {
+    content: "";
+    position: absolute;
+    left: 15px;
+    top: 15px;
+    width: 8px;
+    height: 8px;
+    border: solid var(--accent);
+    border-width: 2px 2px 0 0;
+    transform: rotate(-45deg);
+  }
+  .taskbar-inline-lyric[data-cover="false"][data-controls="hover"][data-feedback="true"] {
+    & .taskbar-inline-title { display: block; right: 12px; text-align: center; }
+    & .taskbar-inline-controls { visibility: hidden; }
+    & .taskbar-inline-open::before { display: none; }
+  }
+  .taskbar-inline-lyric[data-controls="hover"] .taskbar-inline-cover[data-volume]::before {
+    content: attr(data-volume);
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 0;
+    background: rgb(9 21 29 / 85%);
+    color: white;
+    z-index: 21;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .taskbar-inline-controls { left: 38px; right: 5px; justify-content: space-evenly; }
+}
+.taskbar-text, .taskbar-text-viewport, .taskbar-text-track { display: block; }
+.taskbar-text-viewport { overflow: hidden; }
+.taskbar-text-track {
+  position: relative;
+  white-space: pre;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.taskbar-text-viewport[data-moving="true"] .taskbar-text-track {
+  width: max-content;
+  transition: transform 230ms linear;
+}
+.taskbar-text-track [data-reached="false"] { opacity: .55; }
+.taskbar-inline-line .taskbar-text[data-bilingual="true"] {
+  font-size: min(13px, var(--inline-size));
+  line-height: 14px;
+  transform: translateY(-1px);
+}
+.taskbar-text[data-bilingual="true"] .taskbar-text-viewport:last-child {
+  font-size: 11px;
+  line-height: 12px;
+  opacity: .8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .taskbar-inline-lyric:hover .taskbar-inline-controls button:active:enabled { transform: none; }
+  .taskbar-inline-lyric, .taskbar-inline-lyric * { transition: none !important; animation: none !important; }
+}

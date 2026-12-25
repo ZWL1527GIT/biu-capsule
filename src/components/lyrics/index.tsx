@@ -11,6 +11,7 @@ import { usePlayList } from "@/store/play-list";
 import { usePlayProgress } from "@/store/play-progress";
 import { StoreNameMap } from "@shared/store";
 
+import { notifyLyricsChanged, useLyricChanges } from "../current-lyric/changes";
 import IconButton from "../icon-button";
 import LyricsSearchModal from "../lyrics-search-modal";
 import FontSizeControl from "./font-size-control";
@@ -33,6 +34,9 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
   const lineRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const [centerPadding, setCenterPadding] = useState(0);
   const playId = usePlayList(s => s.playId);
+  const cid = usePlayList(s => s.getPlayItem?.()?.cid);
+  const bvid = usePlayList(s => s.getPlayItem?.()?.bvid);
+  const cacheRevision = useLyricChanges(bvid, cid);
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [translatedLyrics, setTranslatedLyrics] = useState<LyricLine[]>([]);
   const [offset, setOffset] = useState<number>(DEFAULT_OFFSET);
@@ -145,7 +149,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
     return () => {
       canceled = true;
     };
-  }, [parseLrc, playId, tryLoadCachedLyrics, retry]);
+  }, [parseLrc, playId, bvid, cid, cacheRevision, tryLoadCachedLyrics, retry]);
 
   const translationMap = useMemo(() => {
     if (!translatedLyrics?.length) return new Map<number, string>();
@@ -174,13 +178,13 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
           const prev = store?.[key] || {};
 
           await window.electron.setStore(StoreNameMap.LyricsCache, {
-            ...(store || {}),
             [key]: {
               ...prev,
               offset: nextOffset ?? 0,
               fontSize: nextFontSize ?? 0,
             },
           });
+          notifyLyricsChanged(key);
         } catch {
           addToast({ color: "danger", title: "保存失败" });
         }

@@ -1,6 +1,25 @@
-import { getWebInterfaceView } from "@/service/web-interface-view";
+import { getWebInterfaceView, type WebInterfaceViewData, type Page } from "@/service/web-interface-view";
 import { getAudioSongInfo } from "@/service/audio-song-info";
 import { parsePlaylist, type PortableSong } from "./transfer";
+
+export function videoPart(data: WebInterfaceViewData, page: Page, fallbackTitle: string) {
+  return {
+    kind: "video" as const,
+    bvid: data.bvid,
+    cid: String(page.cid),
+    title: data.title || fallbackTitle,
+    aid: String(data.aid),
+    cover: data.pic,
+    ownerName: data.owner?.name,
+    ownerMid: data.owner?.mid,
+    hasMultiPart: data.pages.length > 1,
+    pageIndex: page.page,
+    pageTitle: page.part || data.title,
+    pageCover: page.first_frame || data.pic,
+    totalPage: data.pages.length,
+    duration: page.duration,
+  };
+}
 
 // Called only after the user selects a backup. Never fetch arbitrary URLs from that file.
 // Per-import cache, bounded sequential requests; a 100-page video costs one request.
@@ -42,22 +61,8 @@ export async function hydratePlaylist(songs: PortableSong[]) {
         : data?.pages?.length === 1
           ? data.pages[0]
           : undefined;
-      if (page) {
-        row = {
-          ...song,
-          cid: String(page.cid),
-          title: data!.title || song.title,
-          aid: String(data!.aid),
-          cover: data!.pic,
-          ownerName: data!.owner?.name,
-          ownerMid: data!.owner?.mid,
-          hasMultiPart: data!.pages.length > 1,
-          pageIndex: page.page,
-          pageTitle: page.part || data!.title,
-          pageCover: page.first_frame || data!.pic,
-          totalPage: data!.pages.length,
-          duration: page.duration,
-        };
+      if (data && page && Number.isSafeInteger(page.cid) && page.cid > 0 && (!data.bvid || data.bvid === song.bvid)) {
+        row = { ...song, ...videoPart(data, page, song.title), bvid: song.bvid };
       } else {
         warnings.add(
           `${song.bvid}：未能补全${song.cid ? `分集 CID ${song.cid}` : "准确分集（无 CID，不会自动播放第一集）"}，保留备份资料。`,

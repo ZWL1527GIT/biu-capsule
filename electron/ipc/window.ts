@@ -2,7 +2,8 @@ import { BrowserWindow, ipcMain } from "electron";
 
 import { createMiniPlayer, destroyMiniPlayer, miniPlayer } from "../mini-player";
 import { lyricsCacheStore } from "../store";
-import { getCompanion, toggleCompanion, setCapsuleDetails, dragCapsule, capsuleClickThrough, capsuleBackupWidth, taskbarInlineStatus } from "../windows/companion";
+import { validTaskbarWidth } from "../../shared/taskbar-layout";
+import { setTaskbarWidth, toggleTaskbarPanel, getCompanion, toggleCompanion, setCapsuleDetails, dragCapsule, capsuleClickThrough, capsuleBackupWidth, taskbarInlineStatus } from "../windows/companion";
 import { channel } from "./channel";
 import type { IpcHandlerProps } from "./types";
 
@@ -58,6 +59,15 @@ export function registerWindowHandlers({ getMainWindow }: IpcHandlerProps) {
     toggleCompanion(kind, mainWindow);
   });
 
+  ipcMain.handle(channel.window.taskbarWidth, (event, width: unknown) => {
+    if (event.sender !== getCompanion("taskbar-inline")?.webContents || event.senderFrame !== event.sender.mainFrame) return;
+    if (validTaskbarWidth(width)) setTaskbarWidth(width);
+  });
+  ipcMain.handle(channel.window.toggleTaskbarPanel, event => {
+    const anchor = getCompanion("taskbar-inline");
+    if (!anchor || event.sender !== anchor.webContents || event.senderFrame !== event.sender.mainFrame) return;
+    toggleTaskbarPanel(anchor);
+  });
   ipcMain.handle(channel.window.taskbarInlineStatus, event => event.sender === getMainWindow()?.webContents ? taskbarInlineStatus() : "off");
   ipcMain.handle(channel.window.capsuleBackupWidth, (event, width?: unknown) => {
     if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame)
@@ -99,7 +109,7 @@ export function registerWindowHandlers({ getMainWindow }: IpcHandlerProps) {
     if (typeof key !== "string" || !/^BV[A-Za-z0-9]+-\d+$/.test(key)) return false;
     if (typeof lyrics !== "string" || !lyrics.trim() || lyrics.length > 256 * 1024) return false;
     const previous = lyricsCacheStore.get(key);
-    lyricsCacheStore.set(key, { offset: previous?.offset, fontSize: previous?.fontSize, lyrics });
+    lyricsCacheStore.set(key, { ...previous, tLyrics: undefined, lyrics });
     return true;
   });
 

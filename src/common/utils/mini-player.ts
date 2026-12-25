@@ -13,6 +13,7 @@ export interface MiniPlayerMainStateSnapshot {
   isSingle: boolean;
   isPlaying: boolean;
   title?: string;
+  artist?: string;
   cover?: string;
   currentTime: number;
   volume: number;
@@ -57,8 +58,9 @@ function getMainStateSnapshot(): MiniPlayerMainStateSnapshot {
   const playItem = getPlayItem();
 
   return {
-    isSingle: list.length === 1,
+    isSingle: !list.some(row => row.id !== playId && !row.importNeedsSelection),
     title: playItem?.pageTitle || playItem?.title,
+    artist: playItem?.ownerName || (playItem?.source === "local" ? "本地音乐" : undefined),
     cover: playItem?.pageCover || playItem?.cover,
     playId,
     lyricTrack: playItem?.cid ? { bvid: playItem.bvid, aid: playItem.aid, cid: playItem.cid } : undefined,
@@ -153,8 +155,8 @@ export function startMiniPlayerMainSync() {
     if (
       !shallow(
         {
+          list: state.list,
           playId: state.playId,
-          item: state.list.find(item => item.id === state.playId),
           isPlaying: state.isPlaying,
           playMode: state.playMode,
           duration: state.duration,
@@ -162,8 +164,8 @@ export function startMiniPlayerMainSync() {
           isMuted: state.isMuted,
         },
         {
+          list: prevState.list,
           playId: prevState.playId,
-          item: prevState.list.find(item => item.id === prevState.playId),
           isPlaying: prevState.isPlaying,
           playMode: prevState.playMode,
           duration: prevState.duration,

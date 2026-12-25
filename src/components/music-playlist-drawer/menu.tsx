@@ -1,7 +1,13 @@
 import { RiDeleteBinLine, RiExternalLinkLine, RiFileMusicLine, RiFileVideoLine, RiStarLine } from "@remixicon/react";
 
-export const getMenus = ({ isLogin, isLocal }: { isLogin: boolean; isLocal: boolean }) =>
+export const getMenus = ({ isLogin, isLocal, isAudio }: { isLogin: boolean; isLocal: boolean; isAudio: boolean }) =>
   [
+    {
+      key: "local-source",
+      label: "关联本地音源",
+      icon: <RiFileMusicLine size={18} />,
+      hidden: isLocal,
+    },
     {
       key: "favorite",
       label: "收藏",
@@ -18,7 +24,7 @@ export const getMenus = ({ isLogin, isLocal }: { isLogin: boolean; isLocal: bool
       icon: <RiFileVideoLine size={18} />,
       key: "download-video",
       label: "下载视频",
-      hidden: isLocal,
+      hidden: isLocal || isAudio,
     },
     {
       key: "bililink",

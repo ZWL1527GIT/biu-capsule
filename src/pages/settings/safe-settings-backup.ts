@@ -1,3 +1,5 @@
+import { validTaskbarLayout, validTaskbarWidth, type TaskbarLayout } from "@shared/taskbar-layout";
+
 type Rule = (value: unknown) => boolean;
 const oneOf = (...values: unknown[]): Rule => value => values.includes(value);
 const colour: Rule = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
@@ -24,6 +26,10 @@ export function safeSettings(value: unknown): Partial<AppSettings> {
 export type CapsuleBackup = Partial<{
   background: string; foreground: string; opacity: number; fontSize: number;
   width: number; material: "transparent" | "translucent" | "solid"; taskbarColour: string;
+  taskbarLayout: TaskbarLayout;
+  taskbarWidth: number;
+  taskbarCoverTint: boolean;
+  taskbarFontSize: 12 | 13 | 14; taskbarSpectrum: boolean;
 }>;
 export type SettingsBackup = { settings: Partial<AppSettings>; capsule?: CapsuleBackup };
 const capsuleRules: Record<string, Rule> = {
@@ -32,6 +38,11 @@ const capsuleRules: Record<string, Rule> = {
   fontSize: oneOf(16, 18, 20, 22, 24, 26, 28),
   width: value => typeof value === "number" && Number.isInteger(value) && value >= 340 && value <= 900,
   material: oneOf("transparent", "translucent", "solid"),
+  taskbarLayout: validTaskbarLayout,
+  taskbarWidth: validTaskbarWidth,
+  taskbarCoverTint: value => typeof value === "boolean",
+  taskbarFontSize: oneOf(12, 13, 14),
+  taskbarSpectrum: value => typeof value === "boolean",
   taskbarColour: value => value === "auto" || colour(value),
 };
 function safeCapsule(value: unknown): CapsuleBackup {

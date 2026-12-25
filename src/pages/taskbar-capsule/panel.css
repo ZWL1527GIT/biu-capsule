@@ -1,0 +1,164 @@
+html:has(.taskbar-panel:not([data-preview])), body:has(.taskbar-panel:not([data-preview])), #root:has(.taskbar-panel:not([data-preview])) {
+  background: transparent !important;
+  overflow: hidden;
+}
+.taskbar-panel {
+  --ink: #f6f8fc;
+  --paper: #19212b;
+  --accent: var(--cover-dark, #9de5d4);
+  --lift: 9px;
+  transform-origin: var(--panel-anchor, 50%) bottom;
+  overflow: hidden;
+  --subtle: color-mix(in srgb, var(--ink) 64%, transparent);
+  --line: color-mix(in srgb, var(--ink) 13%, transparent);
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  padding: 16px 20px 14px;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) 22px 46px;
+  border-radius: 22px;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image: radial-gradient(ellipse 82% 68% at 0% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 500 13px/1.4 "Segoe UI Variable Text", "Microsoft YaHei UI", system-ui, sans-serif;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+.taskbar-panel[data-dark="false"] { --ink: #182731; --paper: #f7fafc; --accent: var(--cover-light, #086e64); }
+.taskbar-panel[data-edge="top"] { --lift: -9px; transform-origin: var(--panel-anchor, 50%) top; }
+.taskbar-panel[data-closing="true"] { pointer-events: none; opacity: 0; }
+.taskbar-panel header, .panel-actions, .panel-progress { display: flex; align-items: center; gap: 12px; }
+.taskbar-panel header { min-width: 0; }
+.panel-art {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--line);
+  color: var(--accent);
+}
+.panel-art img { width: 100%; height: 100%; object-fit: cover; }
+.panel-info { flex: 1; min-width: 0; }
+.panel-info > *, .panel-current-text, .panel-lyrics small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.panel-info strong { font-size: 15px; font-weight: 600; }
+.panel-info span { font-size: 12px; color: var(--subtle); margin-top: 2px; }
+.taskbar-panel button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.taskbar-panel button:hover:enabled { background: var(--line); }
+.taskbar-panel button:disabled { opacity: .35; cursor: default; }
+.taskbar-panel .panel-stage button { width: auto; padding-inline: 12px; border-radius: 12px; }
+.panel-stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  grid-template: 100% / 100%;
+  color: var(--subtle);
+}
+.panel-lyrics {
+  --step: 44px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 460px;
+  text-align: center;
+}
+.panel-lyrics[data-translated="true"] { --step: 50px; }
+.panel-line {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  line-height: 21px;
+  transform: translateY(-50%) translate3d(0, var(--y, 0px), var(--z, 0px)) rotateX(var(--tilt, 0deg));
+  color: var(--subtle);
+}
+.panel-line[data-distance="-1"] { --y: calc(-1 * var(--step)); --tilt: 24deg; --z: -22px; }
+.panel-line[data-distance="1"] { --y: var(--step); --tilt: -24deg; --z: -22px; }
+.panel-line[data-distance="-2"] { --y: -78px; --tilt: 45deg; --z: -48px; }
+.panel-line[data-distance="2"] { --y: 78px; --tilt: -45deg; --z: -48px; }
+.panel-line[aria-hidden="true"] { opacity: 0; pointer-events: none; }
+.panel-line[data-distance="0"] {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.panel-line[data-distance="0"] .panel-current-text {
+  display: -webkit-box;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.panel-line small { font-size: 12px; color: var(--accent); font-weight: 500; line-height: 18px; }
+.panel-line[data-distance="0"] [data-state="future"] { opacity: .62; }
+.panel-line[data-distance="0"] :is([data-state="past"], [data-state="active"]) { color: var(--accent); }
+.panel-line [data-state="active"] { text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 32%, transparent); }
+.panel-progress { gap: 8px; font-size: 11px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.panel-progress input { flex: 1; min-width: 0; height: 18px; appearance: none; background: transparent; cursor: pointer; margin: 0; }
+.panel-progress input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--elapsed), var(--line) var(--elapsed));
+}
+.panel-progress input::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -3px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.panel-actions { justify-content: space-between; }
+.taskbar-panel .panel-actions button.panel-play { width: 42px; height: 42px; color: var(--paper); background: var(--accent); }
+.taskbar-panel .panel-actions button.panel-play:hover { filter: brightness(1.1); }
+.taskbar-panel .capsule-volume { background: var(--line); border: none; }
+.taskbar-panel .capsule-volume-value { color: var(--ink); text-shadow: none; font-size: 11px; }
+.taskbar-panel .capsule-volume-water { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .taskbar-panel { animation: panel-arrive 235ms cubic-bezier(.18,.85,.22,1) both; }
+  .taskbar-panel .panel-art { animation: panel-art-in 235ms ease-out both; }
+  .taskbar-panel[data-closing="true"] { animation: panel-depart 135ms ease-in both; }
+  .panel-line {
+    transition: transform 320ms cubic-bezier(.2,.78,.25,1), opacity 230ms ease,
+      color 230ms ease, font-size 260ms ease, line-height 260ms ease;
+  }
+  .panel-line [data-state] { transition: color 135ms ease, opacity 135ms ease; }
+  .taskbar-panel button { transition: background-color 180ms ease, transform 130ms ease; }
+  .taskbar-panel button:active:enabled { transform: scale(.93); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-line { transform: translateY(calc(-50% + var(--y, 0px))); }
+}
+@keyframes panel-art-in {
+  from { opacity: .5; transform: scale(.92); }
+}
+@keyframes panel-arrive {
+  from { opacity: 0; transform: translateY(var(--lift)) scale(.88); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes panel-depart {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(var(--lift)) scale(.94); }
+}

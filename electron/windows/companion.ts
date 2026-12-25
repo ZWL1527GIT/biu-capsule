@@ -1,3 +1,4 @@
+import { defaultTaskbarWidth } from "../../shared/taskbar-layout";
 import { taskbarGap } from "./taskbar-gap";
 import { watchTaskbar } from "./taskbar-probe";
 import { BrowserWindow, Menu, nativeTheme, screen } from "electron";
@@ -14,6 +15,90 @@ export type CompanionKind = "desktop-card" | "taskbar-capsule" | "taskbar-inline
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const windows = new Map<CompanionKind, BrowserWindow>();
 let stateOfInline = "off";
+let preferredWidth = defaultTaskbarWidth;
+export function setTaskbarWidth(width: number) {
+  // Apply only on the next verified taskbar snapshot. Never expand into an unchecked gap.
+  preferredWidth = width;
+}
+
+let panel: BrowserWindow | undefined;
+const closingPanels = new WeakSet<BrowserWindow>();
+
+// Only user-initiated dismissals animate. Loss of a verified slot must hide immediately.
+function collapsePanel(popup: BrowserWindow) {
+  if (popup.isDestroyed() || closingPanels.has(popup)) return;
+  if (!popup.isVisible() || popup.webContents.isDestroyed()) { popup.destroy(); return; }
+  closingPanels.add(popup);
+  popup.webContents.send("window:taskbar-panel-dismiss");
+  const deadline = setTimeout(() => { if (!popup.isDestroyed()) popup.destroy(); }, 300);
+  popup.once("closed", () => clearTimeout(deadline));
+}
+
+function dismissPanel() {
+  if (panel && !panel.isDestroyed()) panel.destroy();
+  panel = undefined;
+}
+
+export function toggleTaskbarPanel(anchor: BrowserWindow) {
+  if (panel && !panel.isDestroyed()) { collapsePanel(panel); return; }
+  if (stateOfInline !== "active" || !anchor.isVisible()) return;
+  const slot = anchor.getBounds();
+  const area = screen.getDisplayMatching(slot).workArea;
+  const width = Math.min(364, area.width - 16);
+  const height = 264;
+  if (width < 300 || area.height < height + 16) return;
+  const x = Math.max(area.x + 8, Math.min(Math.round(slot.x + (slot.width - width) / 2), area.x + area.width - width - 8));
+  const bottom = slot.y >= area.y + area.height / 2;
+  const y = bottom ? area.y + area.height - height - 8 : area.y + 8;
+  const origin = Math.round((slot.x + 20 - x) / width * 100);
+
+  const popup = new BrowserWindow({
+    title: "Biu · 正在播放", parent: anchor, x, y, width, height,
+    frame: false, resizable: false, show: false, focusable: false, skipTaskbar: true,
+    transparent: true, backgroundColor: "#00000000", thickFrame: false, hasShadow: false,
+    webPreferences: {
+      preload: path.join(directory, "preload.cjs"), webSecurity: true,
+      contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: isDev,
+    },
+  });
+  panel = popup;
+  popup.setAlwaysOnTop(true, "pop-up-menu");
+  popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  popup.webContents.on("will-navigate", event => event.preventDefault());
+  const syncTheme = () => {
+    if (!popup.isDestroyed()) popup.webContents.send("window:taskbar-theme", nativeTheme.shouldUseDarkColorsForSystemIntegratedUI);
+  };
+  let outsideSince = 0;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  popup.once("ready-to-show", () => {
+    if (panel !== popup || anchor.isDestroyed() || !anchor.isVisible() || stateOfInline !== "active") {
+      popup.destroy();
+      return;
+    }
+    syncTheme();
+    popup.showInactive();
+    // Allow the pointer to cross the gap between the taskbar and the panel.
+    timer = setInterval(() => {
+      if (anchor.isDestroyed() || !anchor.isVisible()) { popup.destroy(); return; }
+      const pointer = screen.getCursorScreenPoint();
+      const over = [anchor.getBounds(), popup.getBounds()].some(rect =>
+        pointer.x >= rect.x && pointer.x < rect.x + rect.width && pointer.y >= rect.y && pointer.y < rect.y + rect.height);
+      if (over) outsideSince = 0;
+      else if (!outsideSince) outsideSince = Date.now();
+      else if (Date.now() - outsideSince > 1100) collapsePanel(popup);
+    }, 180);
+  });
+  nativeTheme.on("updated", syncTheme);
+  popup.once("closed", () => {
+    clearInterval(timer);
+    nativeTheme.removeListener("updated", syncTheme);
+    if (panel === popup) panel = undefined;
+  });
+  void popup.loadFile(path.resolve(directory, "../dist/web/index.html"), {
+    query: { panel: "1", edge: bottom ? "bottom" : "top", anchor: String(origin), taskbarDark: String(nativeTheme.shouldUseDarkColorsForSystemIntegratedUI) },
+    hash: "taskbar-capsule",
+  }).catch(() => { if (!popup.isDestroyed()) popup.destroy(); });
+}
 export const taskbarInlineStatus = () => stateOfInline;
 type CapsulePlacement = { edge?: CapsuleOptions["edge"]; width?: number; compact?: boolean; displayId?: number; x?: number; y?: number; bottom?: number; clickThrough?: boolean };
 const settings = new Store<{ desktopCard?: { x: number; y: number; pinned: boolean }; capsule?: CapsulePlacement; taskbarInlineEnabled?: boolean }>({
@@ -217,11 +302,11 @@ export function toggleCompanion(kind: CompanionKind, mainWindow: BrowserWindow) 
     let ready = false;
     let validAt = 0;
     let previous = "";
-    const hide = () => { if (!window.isDestroyed()) window.hide(); previous = ""; };
+    const hide = () => { dismissPanel(); if (!window.isDestroyed()) window.hide(); previous = ""; };
     const stop = watchTaskbar((snapshot, reason) => {
       if (window.isDestroyed()) return;
       const primary = screen.getPrimaryDisplay();
-      const gap = taskbarGap(snapshot, primary.scaleFactor);
+      const gap = taskbarGap(snapshot, primary.scaleFactor, preferredWidth);
       if (!gap || !ready) { stateOfInline = !ready ? "checking" : snapshot ? "no-gap" : reason ?? "unavailable"; hide(); return; }
       const near = screen.screenToDipPoint({x:gap.x,y:gap.y});
       const far = screen.screenToDipPoint({x:gap.x+gap.width,y:gap.y+gap.height});
@@ -254,7 +339,7 @@ export function toggleCompanion(kind: CompanionKind, mainWindow: BrowserWindow) 
         return;
       }
       if (!window.isVisible()) window.showInactive();
-        window.moveTop(); // Keep the verified gap window above the taskbar after native taskbar activation.
+      window.moveTop(); // Keep the verified gap window above the taskbar after native taskbar activation.
       stateOfInline = window.isVisible() || process.argv.includes("--biu-offline-smoke") ? "active" : "not-visible";
     });
     const stale=setInterval(()=>{if(previous && Date.now()-validAt>2000){stateOfInline="timeout";hide();}},250);
@@ -265,6 +350,7 @@ export function toggleCompanion(kind: CompanionKind, mainWindow: BrowserWindow) 
       nativeTheme.on("updated", notifyTheme);
       window.once("ready-to-show",() => { ready=true; notifyTheme(); });
     window.once("closed",() => {
+      dismissPanel();
       stateOfInline = "off"; stop();clearInterval(stale);
       nativeTheme.removeListener("updated", notifyTheme);
       screen.removeListener("display-added", hide);

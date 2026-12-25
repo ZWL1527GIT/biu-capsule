@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Card, CardBody } from "@heroui/react";
 import { getWebInterfaceView } from "@/service/web-interface-view";
-import { classify, localDay, removable, playlistSignature, type CleanupSong, type CleanupResult } from "./model";
+import { skipReason, videoVerdict, localDay, removable, playlistSignature, type CleanupSong, type CleanupResult } from "./model";
 type Entry = { date: string; at: string; removed: { title: string; reason: string }[] };
 const key = "biu-library-cleanup-log-v1";
 function read(): Entry[] {
@@ -46,8 +46,10 @@ export default function LibraryCleanup({
   latest.current = signature;
   const run = useRef(0);
   const [rows, setRows] = useState<CleanupResult[]>([]);
+  const [filter, setFilter] = useState<"all" | "missing" | "unknown">("all");
+  const [limit, setLimit] = useState(50);
   const [snapshot, setSnapshot] = useState<string>();
-  const [phase, setPhase] = useState<"idle" | "checking" | "done" | "stale" | "cleaning">("idle");
+  const [phase, setPhase] = useState<"idle" | "checking" | "paused" | "done" | "stale" | "cleaning">("idle");
   const [logs, setLogs] = useState(read);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -64,34 +66,66 @@ export default function LibraryCleanup({
   );
   const fresh = snapshot === signature;
   const visibleRows = fresh ? rows : [];
+  const filtered = filter === "all" ? visibleRows : visibleRows.filter(row => row.status === filter);
   const candidates = fresh && phase === "done" ? removable(rows, currentId) : [];
   const busy = phase === "checking" || phase === "cleaning";
   const valid = visibleRows.filter(row => row.status === "valid").length;
   const missing = visibleRows.filter(row => row.status === "missing").length;
   const unknown = visibleRows.filter(row => row.status === "unknown").length;
-  async function scan() {
-    if (!songs.length || busy) return;
+  const skipped = visibleRows.filter(row => row.status === "skipped").length;
+  const retryable = visibleRows.filter(row => row.retryable).length;
+
+  function pause() {
+    run.current++;
+    setPhase("paused");
+  }
+
+  async function scan(mode: "all" | "resume" | "retry" = "all") {
+    if (!songs.length || busy || (mode !== "all" && !fresh)) return;
     const token = ++run.current;
-    const scannedSignature = signature;
+    const active = () => token === run.current && latest.current === signature;
     setPhase("checking");
+    setFilter("all");
+    setLimit(50);
     setSnapshot(signature);
     setError("");
-    setRows([]);
-    const found: CleanupResult[] = [];
+    const retained = mode === "all" ? [] : rows.filter(row => mode === "resume" || !row.retryable);
+    const found = new Map(retained.map(row => [row.id, row]));
+    const groups = new Map<string, CleanupSong[]>();
+    const record = (song: CleanupSong, verdict: Omit<CleanupResult, "title" | "id">) => {
+      const title = (song.pageIndex ? "P" + song.pageIndex + " · " : "") + (song.pageTitle || song.title);
+      found.set(song.id, { id: song.id, title, ...verdict });
+    };
+    const publish = () => setRows(songs.flatMap(song => found.get(song.id) ?? []));
     for (const song of songs) {
-      let result = classify(undefined);
-      if (song.source !== "local" && song.bvid && /^BV[0-9A-Za-z]+$/.test(song.bvid)) {
-        try {
-          result = classify((await getWebInterfaceView({ bvid: song.bvid })).code);
-        } catch {
-          /* retain unknown */
-        }
+      if (found.has(song.id)) continue;
+      const reason = skipReason(song);
+      if (reason || !song.bvid) {
+        record(song, { status: "skipped", reason: reason || "未检查" });
+        continue;
       }
-      if (token !== run.current || latest.current !== scannedSignature) return;
-      found.push({ id: song.id, title: song.title, ...result });
-      setRows([...found]);
+      const group = groups.get(song.bvid) ?? [];
+      group.push(song);
+      groups.set(song.bvid, group);
     }
-    if (token === run.current && latest.current === scannedSignature) setPhase("done");
+    publish();
+    for (const [bvid, group] of groups) {
+      if (!active()) return;
+      try {
+        const response = await getWebInterfaceView({ bvid });
+        if (!active()) return;
+        if (response.code === 0 && (response.data?.bvid !== bvid || !response.data?.pages?.length)) {
+          throw new Error("视频资料不完整");
+        }
+        const cids = new Set<string>((response.data?.pages ?? []).map(page => String(page.cid)));
+        for (const song of group) record(song, videoVerdict(song, response.code, cids));
+      } catch {
+        if (!active()) return;
+        for (const song of group) record(song, { status: "unknown", reason: "请求失败，保留", retryable: true });
+      }
+      publish();
+    }
+    if (active()) setPhase("done");
   }
   async function clean() {
     const planned = candidates;
@@ -135,8 +169,8 @@ export default function LibraryCleanup({
       <CardBody className="gap-4 p-4">
         <h2 className="font-semibold">失效歌曲清理与日期记录</h2>
         <p className="text-default-600 text-sm">
-          检查范围：当前播放列表（{songs.length} 首），仅校验其中的 B
-          站视频。权限、验证、网络错误及本地文件均保留；不操作远端收藏，不删除音频文件。
+          当前队列共 {songs.length} 首。同一视频只查询一次，逐首核对分集。仅明确返回 -404 的视频可移除。
+          当前播放、本地文件、已关联音源及无法确认的条目均保留。清理仅影响队列，30 秒内可撤销最近一次移除。
         </p>
         <div className="flex flex-wrap gap-3">
           <Button
@@ -145,15 +179,20 @@ export default function LibraryCleanup({
             isLoading={phase === "checking"}
             isDisabled={busy || !songs.length}
           >
-            检查失效歌曲
+            {phase === "paused" ? "重新检查" : "检查失效歌曲"}
           </Button>
+          {phase === "checking" && <Button variant="flat" onPress={pause}>暂停检查</Button>}
+          {fresh && phase === "paused" && <Button variant="flat" onPress={() => void scan("resume")}>继续检查</Button>}
+          {phase === "done" && retryable > 0 && (
+            <Button variant="flat" onPress={() => void scan("retry")}>重试异常 {retryable} 首</Button>
+          )}
           <Button
             color="danger"
             variant="bordered"
             onPress={() => void clean()}
             isDisabled={busy || !candidates.length}
           >
-            确认清理 {candidates.length} 首
+            清理全部可移除项 · {candidates.length} 首
           </Button>
         </div>
         <div role="status" aria-live="polite" className="bg-default-100 rounded-lg p-3 text-sm">
@@ -168,11 +207,11 @@ export default function LibraryCleanup({
           ) : (
             <>
               <p>
-                {phase === "checking" ? "检查中" : phase === "cleaning" ? "清理中" : "检查完成"}：已检查{" "}
+                {phase === "checking" ? "检查中" : phase === "paused" ? "已暂停" : phase === "cleaning" ? "清理中" : "检查完成"}：已处理{" "}
                 {visibleRows.length} / {songs.length} 首
               </p>
               <p>
-                有效 {valid} 首 · 失效 {missing} 首 · 未知/未校验 {unknown} 首
+                分集已核对 {valid} 首 · 失效 {missing} 首 · 未确认 {unknown} 首 · 跳过 {skipped} 首
               </p>
             </>
           )}
@@ -183,16 +222,30 @@ export default function LibraryCleanup({
           </p>
         )}
         {visibleRows.length > 0 && (
-          <ul className="max-h-64 space-y-2 overflow-auto text-sm">
-            {visibleRows.map(row => (
-              <li key={row.id}>
-                {row.title}：{row.reason}
-                {row.id === currentId ? "（正在播放，保留）" : ""}
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {(["all", "missing", "unknown"] as const).map(key => (
+                <Button key={key} size="sm" variant={filter === key ? "flat" : "light"}
+                  aria-pressed={filter === key} onPress={() => { setFilter(key); setLimit(50); }}>
+                  {key === "all" ? "全部结果" : key === "missing" ? "仅看失效" : "仅看未确认"}
+                </Button>
+              ))}
+            </div>
+            <ul key={filter} className="max-h-64 space-y-2 overflow-auto break-words text-sm">
+              {filtered.slice(0, limit).map(row => (
+                <li key={row.id}>
+                  {row.title}：{row.reason}
+                  {row.id === currentId ? "（正在播放，保留）" : ""}
+                </li>
+              ))}
+              {!filtered.length && <li className="text-default-500">暂无此类结果</li>}
+              {filtered.length > limit && (
+                <li><Button size="sm" variant="light" onPress={() => setLimit(n => n + 50)}>继续显示 · 剩余 {filtered.length - limit} 首</Button></li>
+              )}
+            </ul>
+          </div>
         )}
-        <h3 className="font-medium">按日期汇总</h3>
+        <h3 className="font-medium">按日期汇总（包含已撤销的操作）</h3>
         {!logs.length && <p className="text-default-500 text-sm">暂无清理记录。确认清理后将在此按日期记录。</p>}
         {Array.from(new Set(logs.map(x => x.date)))
           .sort()

@@ -191,10 +191,10 @@ const MusicRecommend = () => {
       return;
     }
 
-    await usePlayList.getState().addList(items);
-    addToast({ title: `已添加 ${items.length} 首到播放列表`, color: "success" });
+    await usePlayList.getState().playList(items, true);
   }, [list]);
 
+  const available = new Set(list.flatMap(item => item.bvid ? [item.bvid] : []));
   const selected = list.filter(item => item.bvid && checked.has(item.bvid));
   const selectionControl = (item: RecommendItem) => {
     const bvid = item.bvid;
@@ -218,10 +218,7 @@ const MusicRecommend = () => {
       ownerName: item.author, ownerMid: item.authorMid,
     }])).values());
     if (!items.length || initialLoading) return;
-    const store = usePlayList.getState();
-    const hadQueue = store.list.length > 0;
-    await store.addList(items);
-    if (hadQueue) await usePlayList.getState().play(items[0]);
+    await usePlayList.getState().playList(items, true);
   };
 
   const downloadSelected = async (output: MediaDownloadOutputFileType) => {
@@ -354,6 +351,13 @@ const MusicRecommend = () => {
           <Tab key="pop" title="流行" />
         </Tabs>
         <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-small">
+          <input type="checkbox" className="accent-primary" disabled={initialLoading || !available.size}
+            checked={available.size > 0 && checked.size === available.size}
+            ref={node => { if (node) node.indeterminate = checked.size > 0 && checked.size < available.size; }}
+            onChange={event => setChecked(event.currentTarget.checked ? available : new Set())} />
+          全选已加载
+        </label>
         <span className="text-small text-default-500" aria-live="polite">已勾选 {checked.size}</span>
         <Button size="sm" variant="flat" isDisabled={initialLoading || !selected.length} onPress={playSelected}>
           播放勾选

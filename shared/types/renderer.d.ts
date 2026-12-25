@@ -82,6 +82,9 @@ declare global {
     toggleMiniPlayer: () => Promise<void>;
     onCapsuleClickThrough: (callback: (value: boolean) => void) => () => void;
     onTaskbarTheme: (callback: (dark: boolean) => void) => () => void;
+    onTaskbarPanelDismiss: (callback: () => void) => () => void;
+    setTaskbarWidth: (width: number) => Promise<void>;
+    toggleTaskbarPanel: () => Promise<void>;
     taskbarInlineStatus: () => Promise<string>;
     capsuleBackupWidth: (width?: number) => Promise<number>;
     capsuleClickThrough: (next?: boolean) => Promise<boolean>;
@@ -127,7 +130,7 @@ declare global {
     clearMediaDownloadTaskList: () => Promise<void>;
     /** 扫描本地音乐文件 */
     verifyLocalDuplicates: () => Promise<{groups:string[][];unknown:string[]}>;
-    scanLocalMusic: (dirs: string[]) => Promise<LocalMusicItem[]>;
+    scanLocalMusic: (dirs: string[], fileIds?: string[], forLibrary?: boolean) => Promise<LocalMusicItem[]>;
     /** 删除本地音乐文件 */
     deleteLocalMusicFile: (filePath: string) => Promise<boolean>;
   }

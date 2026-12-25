@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biu Capsule · 任务栏外观预览</title>
+<link rel="stylesheet" href="src/pages/taskbar-capsule/inline.css">
+<link rel="stylesheet" href="src/components/capsule-volume/style.css">
+<link rel="stylesheet" href="src/pages/taskbar-capsule/panel.css">
+<style>
+.stage .taskbar-panel{width:min(364px,100%);height:264px;margin:0 auto 14px;box-shadow:0 10px 28px #1119252b}
+.stage .panel-art svg{width:100%;height:100%}
+.stage:has(.taskbar-panel){padding-top:18px}
+.stage:has(.taskbar-panel[data-dark="false"]){background:#e6edf5}
+.stage .taskbar-panel header{font:inherit;letter-spacing:normal}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f9;color:#192430;font:14px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif}
+main{max-width:880px;margin:7vh auto;padding:24px}
+header{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650;letter-spacing:.2px}
+.logo{width:24px;height:24px;border:6px solid #0b796c;border-radius:50%;box-shadow:inset 0 0 0 3px #f6f7f9;background:#0b796c}
+h1{margin:27px 0 4px;letter-spacing:-1px;font-size:30px}
+p{margin:0 0 22px;color:#576779}
+.stage{overflow:hidden;border-radius:16px;margin:24px 0;background:#303742}
+.bar{display:flex;gap:30px;align-items:center;justify-content:space-between;padding:19px 24px;background:#333c48;color:#ecf0f4}
+.light{background:#dce4ef;color:#223348}
+.bar>small{font-size:13px;min-width:64px;opacity:.82}
+.clock{font:12px/1.35 "Segoe UI",sans-serif;text-align:right;min-width:66px}
+.slot{width:var(--slot,300px);max-width:100%}
+.controls{display:flex;gap:22px;align-items:center;flex-wrap:wrap;padding:16px 0;border-block:1px solid #dbe0e6}
+label{display:flex;align-items:center;gap:8px}
+select{border:1px solid #d6dce4;border-radius:7px;padding:6px 10px;color:inherit;background:#fff}
+input{accent-color:#08776c}
+.controls input[type=range]{width:110px}
+button{font:inherit}
+small{color:inherit}
+footer{margin-top:22px;color:#687383;font-size:13px}
+.taskbar-inline-cover svg{display:block;width:28px;height:28px}
+@media(max-width:550px){.bar>small,.clock{display:none}.bar{justify-content:center;padding-inline:10px}}
+</style>
+<main>
+<header><span class="logo"></span>Biu Capsule</header>
+<h1>任务栏歌词</h1>
+<p>点击封面展开面板，隐藏封面后点击文字。拖动进度查看长句移动，Shift + 滚轮切换示例。</p>
+<div class="stage">
+  <div class="bar"><small>深色任务栏</small><div class="slot"></div><div class="clock">21:08<br>12 月 25 日</div></div>
+  <div class="bar light"><small>浅色任务栏</small><div class="slot"></div><div class="clock">21:08<br>12 月 25 日</div></div>
+</div>
+<div class="controls">
+<label>外观<select id="skin"><option value="classic">经典</option><option value="minimal">极简</option><option value="frost">雾面</option><option value="vinyl">黑胶</option><option value="flow">流光</option></select></label>
+<label>播控<select id="buttons"><option value="hover">悬停显示</option><option value="always">常驻</option><option value="off">隐藏</option></select></label>
+<label>文字<select id="textMode"><option value="original">原文</option><option value="bilingual">双语</option><option value="translated">译文优先</option><option value="title">仅曲名</option></select></label>
+<label>背景<select id="material"><option value="translucent">半透明</option><option value="transparent">透明</option><option value="solid">纯色</option></select></label>
+<label>字号<select id="size"><option>12</option><option selected>13</option><option>14</option></select></label>
+<label>期望宽度<input type="range" id="width" min="160" max="420" value="300"><output id="measure">300 px</output></label>
+<label><input id="art" type="checkbox" checked>封面</label>
+<label><input id="seek" type="checkbox" checked>进度条</label>
+<label><input id="scroll" type="checkbox" checked>长歌词滚动</label>
+<label><input id="tint" type="checkbox" checked>跟随封面配色</label>
+<label><input id="bands" type="checkbox" checked>频谱</label>
+</div>
+<label>示例进度<input id="timeline" type="range" min="0" max="100" value="42" style="width:min(320px,60vw)"></label>
+<footer>离线外观示意，使用程序的任务栏样式表。示例封面、文字与频谱仅用于排版。两种主题共用模拟状态，不播放音频，不更改 Biu 设置。</footer>
+</main>
+<template id="surface">
+<section class="taskbar-inline-lyric" data-has-track="true" data-interactive="true">
+<button type="button" class="taskbar-inline-cover" title="展开或收起歌词面板" aria-label="展开或收起歌词面板">
+<svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#93c9cf" d="M0 0h28v28H0z"/><circle cx="18" cy="9" r="5" fill="#ffdcaa"/><path fill="#377681" d="M0 16L9 9l13 12 6-7v14H0z"/><path fill="#153e50" d="M0 23l8-6 6 3 9-8 5 3v13H0z"/></svg>
+</button>
+<div class="taskbar-inline-copy">
+<button type="button" class="taskbar-inline-open" aria-label="展开或收起歌词面板" hidden></button>
+<div class="taskbar-inline-line"><span class="taskbar-text">
+<span class="taskbar-text-viewport"><span class="taskbar-text-track"></span></span>
+<span class="taskbar-text-viewport"><span class="taskbar-text-track"></span></span>
+</span></div><div class="taskbar-inline-title"></div></div>
+<span class="taskbar-inline-spectrum"><i style="height:4px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:6px"></i><i style="height:11px"></i><i style="height:4px"></i></span>
+<div class="taskbar-inline-controls">
+<button type="button" aria-label="上一首"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h2v14H5zm14 0v14L8 12z"/></svg></button>
+<button type="button" aria-label="暂停"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path/></svg></button>
+<button type="button" aria-label="下一首"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>
+</div>
+<input class="taskbar-inline-seek" aria-label="播放进度" type="range" min="0" max="100">
+</section>
+</template>
+<template id="expanded">
+<section class="taskbar-panel" data-preview aria-label="示例播放面板">
+  <header>
+    <div class="panel-art"></div>
+    <div class="panel-info"><strong></strong><span>本地示例 · 仅预览</span></div>
+    <button type="button" aria-label="收起" title="收起"><svg width="21" height="21" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </header>
+  <div class="panel-stage"><div class="panel-lyrics"></div></div>
+  <div class="panel-progress"><time></time><input type="range" aria-label="播放进度" min="0" max="100"><time>03:20</time></div>
+  <div class="panel-actions">
+    <button type="button" title="循环示例" aria-label="播放模式" style="font-size:19px">↻</button>
+    <div class="capsule-volume"><span class="capsule-volume-water"></span><span class="capsule-volume-value"></span><input class="capsule-volume-input" type="range" min="0" max="100" step="5" aria-label="模拟音量"></div>
+  </div>
+</section>
+</template>
+<script>
+const el = id => document.getElementById(id)
+const tracks=[["潮汐手记","沿着海岸慢慢走，远处的白帆穿过灯塔和浅蓝色的海湾，向着天边驶去"],["午后散步","树影在长街尽头慢慢摇晃"],["最后一班车","沿途的灯一盏接一盏亮起"]]
+let playing=true,track=0,progress=42,volume=55,feedback="",timer
+const surfaces=Array.from(document.querySelectorAll(".slot"),(slot,i)=>{
+  slot.append(el("surface").content.cloneNode(true))
+  const node=slot.firstElementChild
+  node.dataset.systemDark=String(i===0)
+  node.querySelector(".taskbar-inline-cover").onclick=()=>togglePanel(node)
+  node.querySelector(".taskbar-inline-open").onclick=()=>togglePanel(node)
+  const [prev,pause,next]=node.querySelectorAll(".taskbar-inline-controls button")
+  prev.onclick=()=>change(-1)
+  next.onclick=()=>change(1)
+  pause.onclick=()=>{playing=!playing;update()}
+  node.querySelector("input").oninput=e=>{progress=e.target.value;update()}
+  node.addEventListener("wheel",e=>{
+    if (e.ctrlKey || e.metaKey || e.altKey || !e.deltaY) return
+    e.preventDefault()
+    if(e.shiftKey){change(Math.sign(e.deltaY));return}
+    volume=Math.min(100,Math.max(0,volume-Math.sign(e.deltaY)*5))
+    feedback="音量 "+volume+"%"
+    clearTimeout(timer)
+    timer=setTimeout(()=>{feedback="";update()},1000)
+    update()
+  },{passive:false})
+  return node
+})
+const context=[["远处有一座灯塔","船帆在天边缓缓展开"],["街边的咖啡店刚刚开门","阳光落在长椅上"],["车窗映出城市的轮廓","转弯就是回家的路"]]
+const translated=[
+  ["A lighthouse in the distance","A white sail passes the lighthouse and crosses the pale blue bay toward the horizon.","Sails open against the sky"],
+  ["The café has just opened","Shadows sway at the end of the street","Sunlight falls on a bench"],
+  ["The city in the window","Lights come on along the way","Home is just around the bend"]
+]
+const palettes=[["#93c9cf","#ffdcaa","#377681","#153e50",187],["#ffd49a","#fff2d7","#c57349","#6f3330",25],["#c1afe5","#ffe6d6","#8269b9","#403067",265]]
+let panel
+function togglePanel(node){
+  const same=panel && panel.dataset.dark===node.dataset.systemDark
+  if(same){
+    const previous=panel
+    panel=null
+    previous.dataset.closing="true"
+    setTimeout(()=>previous.remove(),matchMedia("(prefers-reduced-motion: reduce)").matches?0:145)
+    return
+  }
+  panel?.remove()
+  panel=el("expanded").content.firstElementChild.cloneNode(true)
+  panel.dataset.dark=node.dataset.systemDark
+  document.querySelector(".stage").prepend(panel)
+  panel.querySelector(".panel-art").append(node.querySelector(".taskbar-inline-cover svg").cloneNode(true))
+  for(let i=0;i<3;i++){
+    const row=document.createElement("div")
+    row.className="panel-line"
+    const text=document.createElement("span")
+    text.className="panel-current-text"
+    row.append(text)
+    panel.querySelector(".panel-lyrics").append(row)
+  }
+  panel.querySelector("header button").onclick=()=>togglePanel(node)
+  panel.querySelector(".panel-progress input").oninput=e=>{progress=e.target.value;update()}
+  panel.querySelector(".capsule-volume-input").oninput=e=>{volume=Number(e.target.value);update()}
+  const mode=panel.querySelector(".panel-actions button")
+  mode.onclick=()=>{mode.textContent=mode.textContent==="↻"?"↺":"↻";mode.title=mode.textContent==="↻"?"循环示例":"单曲示例"}
+  node.querySelectorAll(".taskbar-inline-controls button").forEach((source,i)=>{
+    const button=source.cloneNode(true)
+    if(i===1)button.className="panel-play"
+    button.onclick=source.onclick
+    button.querySelector("svg").setAttribute("width",i===1?23:21)
+    button.querySelector("svg").setAttribute("height",i===1?23:21)
+    panel.querySelector(".capsule-volume").before(button)
+  })
+  update()
+}
+function change(step){track=(track+step+tracks.length)%tracks.length;progress=0;feedback="";update()}
+function update(){
+  const w=el("width").value
+  el("measure").textContent=w+" px"
+  document.documentElement.style.setProperty("--slot",w+"px")
+  const palette=palettes[track]
+  const lines=[context[track][0],tracks[track][1],context[track][1]]
+  const current=Math.min(2, Math.floor(progress*3/100))
+  const root=document.documentElement
+  root.style.setProperty("--cover-dark",el("tint").checked?"hsl("+palette[4]+" 68% 77%)":"")
+  root.style.setProperty("--cover-light",el("tint").checked?"hsl("+palette[4]+" 67% 28%)":"")
+  document.querySelectorAll(".taskbar-inline-cover svg,.panel-art svg").forEach(svg=>{
+    Array.from(svg.children).forEach((shape,i)=>shape.setAttribute("fill",palette[i]))
+  })
+  surfaces.forEach(node=>{
+    node.dataset.material=el("material").value
+    node.dataset.skin=el("skin").value
+    node.dataset.playing=String(playing)
+    node.dataset.controls=el("buttons").value
+    node.dataset.feedback=String(Boolean(feedback))
+    node.dataset.progress=String(el("seek").checked)
+    node.dataset.cover=String(el("art").checked)
+    node.querySelector(".taskbar-inline-open").hidden=el("art").checked
+    node.style.setProperty("--inline-size",el("size").value+"px")
+    node.style.setProperty("--inline-play-progress",progress+"%")
+    node.querySelector(".taskbar-inline-spectrum").style.display=el("bands").checked&&playing&&volume&&w>=(node.dataset.controls==="always"?340:280)?"":"none"
+    const mode=el("textMode").value
+    const label=node.querySelector(".taskbar-text")
+    label.dataset.bilingual=String(mode==="bilingual")
+    const fraction=Math.min(1,Math.max(0,(progress*3/100-current-.1)/.75))
+    label.querySelectorAll(".taskbar-text-viewport").forEach((frame,i)=>{
+      frame.hidden=i===1 && mode!=="bilingual"
+      if(frame.hidden)return
+      const run=frame.firstElementChild
+      const text=mode==="title"?tracks[track][0]:i===1||mode==="translated"?translated[track][current]:lines[current]
+      if(run.textContent!==text)run.textContent=text
+      const overflow=Math.max(0,run.scrollWidth-frame.clientWidth)
+      const moving=mode!=="title"&&overflow>0&&el("scroll").checked&&!matchMedia("(prefers-reduced-motion: reduce)").matches
+      frame.dataset.moving=String(moving)
+      run.style.transform=moving?"translateX(-"+overflow*fraction+"px)":""
+    })
+    const cover=node.querySelector(".taskbar-inline-cover")
+    if(feedback)cover.dataset.volume=volume+"%"
+    else delete cover.dataset.volume
+    node.querySelector(".taskbar-inline-title").textContent=feedback||tracks[track][0]
+    node.querySelector("input").value=progress
+    const button=node.querySelectorAll(".taskbar-inline-controls button")[1]
+    button.setAttribute("aria-label",playing?"暂停":"播放")
+    button.querySelector("path").setAttribute("d",playing?"M6 5h4v14H6zm8 0h4v14h-4z":"M7 4v16l14-8z")
+  })
+  el("timeline").value=progress
+  if(!panel)return
+  panel.querySelector("strong").textContent=tracks[track][0]
+  const showTranslation=el("textMode").value==="bilingual"
+  panel.querySelector(".panel-lyrics").dataset.translated=String(showTranslation)
+  panel.querySelectorAll(".panel-line").forEach((row,i)=>{
+    row.dataset.distance=i-current
+    row.setAttribute("aria-hidden",String(Math.abs(i-current)>1))
+    row.firstElementChild.textContent=lines[i]
+    row.querySelector("small")?.remove()
+    if(showTranslation&&i===current){
+      const translation=document.createElement("small")
+      translation.textContent=translated[track][i]
+      row.append(translation)
+    }
+  })
+  panel.querySelector(".panel-progress input").value=progress
+  panel.style.setProperty("--elapsed",progress+"%")
+  panel.querySelector("time").textContent="0"+Math.floor(progress/30)+":"+String(progress*2%60).padStart(2,"0")
+  panel.querySelector(".capsule-volume-value").textContent=volume
+  panel.querySelector(".capsule-volume-input").value=volume
+  panel.style.setProperty("--capsule-volume",volume+"%")
+  panel.querySelector(".panel-play").setAttribute("aria-label",playing?"暂停":"播放")
+  panel.querySelector(".panel-play path").setAttribute("d",surfaces[0].querySelectorAll(".taskbar-inline-controls path")[1].getAttribute("d"))
+}
+el("timeline").oninput=e=>{progress=Number(e.target.value);update()}
+window.addEventListener("resize",update)
+document.querySelector(".controls").oninput=update
+update()
+</script>
+</html>

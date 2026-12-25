@@ -2,13 +2,14 @@ import React, { useCallback, useMemo, useRef } from "react";
 
 import { addToast, Drawer, DrawerBody, DrawerContent, DrawerHeader } from "@heroui/react";
 import { RiDeleteBinLine, RiFocus3Line } from "@remixicon/react";
-import { uniqBy } from "es-toolkit/array";
 
-import { openBiliVideoLink } from "@/common/utils/url";
+import { QueueUndo } from "../playlist-panel/queue-undo";
+import { handleQueueAction, confirmClearQueue } from "../playlist-panel/queue-actions";
 import { type ScrollRefObject } from "@/components/scroll-container";
 import { VirtualList } from "@/components/virtual-list";
 import { useModalStore } from "@/store/modal";
-import { isSame, usePlayList, type PlayData } from "@/store/play-list";
+import PartRepair from "@/pages/song-management/part-repair";
+import { usePlayList, type PlayData } from "@/store/play-list";
 import { useUser } from "@/store/user";
 
 import Empty from "../empty";
@@ -23,72 +24,18 @@ const PlayListDrawer = () => {
   const setOpen = useModalStore(s => s.setPlayListDrawerOpen);
   const list = usePlayList(s => s.list);
   const playId = usePlayList(s => s.playId);
-  const clear = usePlayList(s => s.clear);
   const user = useUser(s => s.user);
+  const [repair, setRepair] = React.useState<PlayData>();
   const playListItem = usePlayList(state => state.playListItem);
 
   const playItem = useMemo(() => list.find(item => item.id === playId), [list, playId]);
-  const pureList = useMemo(() => {
-    return uniqBy(list, item =>
-      item.source === "local" ? `local:${item.id}` : item.type === "mv" ? `mv:${item.bvid}` : `audio:${item.sid}`,
-    );
-  }, [list]);
-
-  const handleAction = useCallback(async (key: string, item: PlayData) => {
-    switch (key) {
-      case "favorite":
-        useModalStore.getState().onOpenFavSelectModal({
-          rid: item.id,
-          type: item.type === "mv" ? 2 : 12,
-          title: item.title,
-        });
-        break;
-      case "download-audio":
-        await window.electron.addMediaDownloadTask({
-          outputFileType: "audio",
-          title: item.title,
-          cover: item.cover,
-          bvid: item.bvid,
-          sid: item.type === "audio" ? item.id : undefined,
-        });
-        addToast({
-          title: "已添加下载任务",
-          color: "success",
-        });
-        break;
-      case "download-video":
-        await window.electron.addMediaDownloadTask({
-          outputFileType: "video",
-          title: item.title,
-          cover: item.cover,
-          bvid: item.bvid,
-        });
-        addToast({
-          title: "已添加下载任务",
-          color: "success",
-        });
-        break;
-      case "bililink":
-        openBiliVideoLink(item);
-        break;
-      case "del":
-        usePlayList.getState().del(item.id);
-        break;
-      default:
-        break;
-    }
-  }, []);
-
   const scrollToPlayItem = useCallback(() => {
     if (!playItem) {
       addToast({ title: "当前没有正在播放的歌曲", color: "warning" });
       return;
     }
 
-    const targetIndex =
-      playItem?.source === "local"
-        ? pureList.findIndex(item => item.id === playItem.id)
-        : pureList.findIndex(item => isSame(playItem, item));
+    const targetIndex = list.findIndex(item => item.id === playItem.id);
     if (targetIndex < 0) {
       addToast({ title: "未在列表中找到当前播放的歌曲", color: "warning" });
       return;
@@ -108,7 +55,9 @@ const PlayListDrawer = () => {
     } else {
       viewport.scrollTop = nextTop;
     }
-  }, [playItem, pureList]);
+  }, [playItem, list]);
+
+  if (repair) return <PartRepair item={repair} onClose={() => setRepair(undefined)} />;
 
   return (
     <Drawer
@@ -129,36 +78,37 @@ const PlayListDrawer = () => {
       <DrawerContent>
         <DrawerHeader className="border-divider/40 flex flex-row items-center justify-between space-x-2 border-b px-4 py-3">
           <h3>
-            播放列表<span className="text-default-500 text-sm">({pureList?.length || 0})</span>
+            播放列表<span className="text-default-500 text-sm">({list?.length || 0})</span>
           </h3>
           <div className="flex items-center">
-            {Boolean(pureList?.length) && (
+            {Boolean(list?.length) && (
               <>
                 <IconButton tooltip="定位当前播放" onPress={scrollToPlayItem}>
                   <RiFocus3Line size={16} />
                 </IconButton>
-                <IconButton tooltip="清空播放列表" onPress={clear} className="hover:text-danger">
+                <IconButton tooltip="清空播放列表" onPress={confirmClearQueue} className="hover:text-danger">
                   <RiDeleteBinLine size={16} />
                 </IconButton>
               </>
             )}
           </div>
         </DrawerHeader>
+        <QueueUndo />
         {list.length ? (
           <DrawerBody className="overflow-hidden px-0">
             <VirtualList
               className="h-full w-full px-2"
               scrollRef={scrollRef}
-              data={pureList}
+              data={list}
               itemHeight={RowHeight}
               renderItem={item => (
                 <ListItem
                   data={item}
                   isLogin={Boolean(user?.isLogin)}
-                  isPlaying={playItem?.source === "local" ? playItem?.id === item.id : isSame(playItem, item)}
+                  isPlaying={playItem?.id === item.id}
                   onClose={() => setOpen(false)}
-                  onPress={() => playListItem(item.id)}
-                  onAction={key => handleAction(key, item)}
+                  onPress={() => item.importNeedsSelection ? setRepair(item) : playListItem(item.id)}
+                  onAction={key => handleQueueAction(key, item)}
                 />
               )}
             />

@@ -47,7 +47,7 @@ const DownloadActions = ({ data }: Props) => {
       return;
     }
 
-    if (pendingAction === "pause" && data.status !== "downloading") {
+    if (pendingAction === "pause" && !["waiting", "downloading"].includes(data.status)) {
       setPendingAction(null);
       return;
     }
@@ -93,7 +93,7 @@ const DownloadActions = ({ data }: Props) => {
       icon: <RiPauseLine size={18} />,
       tooltipColor: "warning" as const,
       className: "hover:text-warning",
-      show: data.status === "downloading",
+      show: data.status === "waiting" || data.status === "downloading",
       onPress: async () => {
         if (pendingAction) return;
         lockAction("pause");

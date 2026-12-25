@@ -32,6 +32,7 @@ export async function planBatchDownload(
   const skipped = { local: 0, incompatible: 0, unresolved: 0, duplicate: 0 };
   for (const item of selected) {
     if (item.source === "local") { skipped.local++; continue; }
+    if (item.importNeedsSelection) { skipped.unresolved++; continue; }
     const task: MediaDownloadInfo = { outputFileType, audioFormat: outputFileType === "audio" ? audioFormat : "source", title: item.pageTitle || item.title, cover: item.pageCover || item.cover };
     if (item.type === "audio") {
       if (outputFileType !== "audio") { skipped.incompatible++; continue; }

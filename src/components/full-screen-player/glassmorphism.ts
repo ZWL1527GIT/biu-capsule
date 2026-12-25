@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
-export type Rgb = { r: number; g: number; b: number };
+import { extractDominantColorFromImage, type Rgb } from "@/common/utils/cover-color";
+export type { Rgb } from "@/common/utils/cover-color";
 
 export type GlassEffectsProfile = {
   enableFullEffects: boolean;
@@ -57,69 +58,6 @@ function hexToRgb(hex: string): Rgb | null {
     return { r, g, b };
   }
   return null;
-}
-
-async function extractDominantColorFromImage(src: string): Promise<Rgb> {
-  return await new Promise((resolve, reject) => {
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.decoding = "async";
-    img.referrerPolicy = "no-referrer";
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const size = 32;
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) {
-        reject(new Error("Canvas not supported"));
-        return;
-      }
-      ctx.drawImage(img, 0, 0, size, size);
-      const { data } = ctx.getImageData(0, 0, size, size);
-
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let count = 0;
-
-      for (let i = 0; i < data.length; i += 4) {
-        const a = data[i + 3];
-        if (a < 180) continue;
-        const rr = data[i];
-        const gg = data[i + 1];
-        const bb = data[i + 2];
-
-        const lum = (0.2126 * rr + 0.7152 * gg + 0.0722 * bb) / 255;
-        if (lum < 0.06 || lum > 0.96) continue;
-
-        r += rr;
-        g += gg;
-        b += bb;
-        count += 1;
-      }
-
-      if (count === 0) {
-        for (let i = 0; i < data.length; i += 4) {
-          const a = data[i + 3];
-          if (a < 180) continue;
-          r += data[i];
-          g += data[i + 1];
-          b += data[i + 2];
-          count += 1;
-        }
-      }
-
-      if (count === 0) {
-        reject(new Error("Empty image"));
-        return;
-      }
-
-      resolve({ r: Math.round(r / count), g: Math.round(g / count), b: Math.round(b / count) });
-    };
-    img.onerror = () => reject(new Error("Image load failed"));
-    img.src = src;
-  });
 }
 
 function getEffectsProfile(): GlassEffectsProfile {

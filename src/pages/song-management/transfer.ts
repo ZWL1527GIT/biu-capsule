@@ -1,3 +1,4 @@
+import { localFileUrl } from "@/common/utils/local-file";
 import type { PlayData } from "@/store/play-list";
 
 export const MAX_BYTES = 2 * 1024 * 1024;
@@ -76,7 +77,7 @@ export function canonicalLink(song: PortableSong) {
   if (song.kind === "audio") return `https://www.bilibili.com/audio/au${song.sid}`;
 }
 
-function cleanSong(value: unknown): PortableSong | undefined {
+export function cleanSong(value: unknown): PortableSong | undefined {
   if (!value || typeof value !== "object") return;
   const row = value as Record<string, unknown>;
   const title =
@@ -142,13 +143,14 @@ export function serializePlaylist(list: PlayData[], localFiles: LocalMusicItem[]
   return { text, exported: songs.length, omitted: list.length - songs.length };
 }
 
-function localFileUrl(path: string) {
-  const value = path.replace(/\\/g, "/");
-  const encoded = value
-    .split("/")
-    .map((part, index) => (index === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)))
-    .join("/");
-  return encoded.startsWith("/") ? "file:" + (encoded.startsWith("//") ? "" : "//") + encoded : "file:///" + encoded;
+export function downloadPlaylist(text: string, name?: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  const suffix = name?.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 48);
+  link.download = suffix ? `biu-${suffix}-v2.json` : "biu-playlist-v2.json";
+  try { link.click(); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
 export function planPlaylist(songs: PortableSong[], list: PlayData[], localFiles: LocalMusicItem[]) {

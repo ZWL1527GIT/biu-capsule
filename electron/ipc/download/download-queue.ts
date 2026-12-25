@@ -86,9 +86,10 @@ export class DownloadQueue {
   }
 
   // 缺少分集 id，需要获取视频分集信息
-  private async getVideoPages(core: DownloadCore) {
+  private async getVideoPages(core: DownloadCore, signal: AbortSignal | undefined) {
     if (core.bvid && !core.cid) {
       const pages = await getVideoPages(core.bvid);
+      if (signal?.aborted || this.taskMap.get(core.id) !== core || core.abortSignal !== signal) return;
       if (pages.length > 0) {
         if (pages.length === 1) {
           core.cid = pages[0].cid;
@@ -114,7 +115,7 @@ export class DownloadQueue {
   private queueTask(core: DownloadCore) {
     const signal = core.abortSignal;
     void this.queue.add(async () => {
-      await this.getVideoPages(core);
+      await this.getVideoPages(core, signal);
       if (signal?.aborted || this.taskMap.get(core.id) !== core) return;
       core.removeAllListeners("update");
       core.on("update", updateData => {
@@ -139,7 +140,13 @@ export class DownloadQueue {
     }
     const core = this.taskMap.get(id);
     if (core) {
+      const waiting = core.status === "waiting";
       core.pause();
+      // A waiting core may not have an update listener until after its part lookup.
+      if (waiting) {
+        this.pendingUpdates.delete(id);
+        this.broadcast({ type: "full" });
+      }
     }
   }
 
@@ -152,7 +159,7 @@ export class DownloadQueue {
     core.abortSignal = controller.signal;
     this.controllerMap.set(id, controller);
     void this.queue.add(async () => {
-      await this.getVideoPages(core);
+      await this.getVideoPages(core, controller.signal);
       if (controller.signal.aborted || this.taskMap.get(id) !== core) return;
       core.removeAllListeners("update");
       core.on("update", updateData => {

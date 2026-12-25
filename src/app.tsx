@@ -7,6 +7,7 @@ import moment from "moment";
 import { getCookitFromBSite } from "./common/utils/cookie";
 import { startMiniPlayerMainSync, toggleMiniMode } from "./common/utils/mini-player";
 import { mapKeyToElectronAccelerator } from "./common/utils/shortcut";
+import { SourcePicker } from "./components/local-source";
 import Theme from "./components/theme";
 import routes from "./routes";
 import { useAppUpdateStore } from "./store/app-update";
@@ -188,6 +189,7 @@ export function App() {
         }}
       />
       <Theme>{routeElement}</Theme>
+      {!companionWindow && <SourcePicker />}
     </HeroUIProvider>
   );
 }

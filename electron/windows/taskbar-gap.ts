@@ -1,8 +1,10 @@
+import { defaultTaskbarWidth, validTaskbarWidth } from "../../shared/taskbar-layout";
+
 export type Rect = {x:number;y:number;width:number;height:number};
 export type TaskbarSnapshot = {bar:Rect; occupied:Rect[]};
 const valid = (r:Rect) => r && [r.x,r.y,r.width,r.height].every(Number.isFinite) && r.width>0 && r.height>0;
 
-export function taskbarGap(snapshot: TaskbarSnapshot | null, scale: number): Rect | undefined {
+export function taskbarGap(snapshot: TaskbarSnapshot | null, scale: number, preferredWidth = defaultTaskbarWidth): Rect | undefined {
   const bar = snapshot?.bar;
   if (!bar || !valid(bar) || !Number.isFinite(scale) || scale<0.5 || scale>5 ||
     bar.height < 40*scale || bar.width < bar.height*3 || !Array.isArray(snapshot.occupied) ||
@@ -21,6 +23,8 @@ export function taskbarGap(snapshot: TaskbarSnapshot | null, scale: number): Rec
     left=Math.max(left,r.right);
   }
   if(!best)return;
-  const w=Math.min(best.width,Math.round(304*scale)),h=Math.round(38*scale);
+  const width = validTaskbarWidth(preferredWidth) ? preferredWidth : defaultTaskbarWidth;
+  const w = Math.min(best.width, Math.round((width + 4) * scale));
+  const h = Math.round(38 * scale);
   return {x:Math.round(best.left+(best.width-w)/2),y:Math.round(bar.y+(bar.height-h)/2),width:w,height:h};
 }
