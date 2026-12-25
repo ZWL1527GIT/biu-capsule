@@ -32,10 +32,11 @@ node --version
 pnpm --version
 pnpm install --frozen-lockfile
 pnpm exec vitest run
-pnpm build
 ```
 
-开发用 `pnpm dev`，需要独立测试配置/目录。上述是仓库命令入口，不意味着在全新电脑已经验证依赖齐全。禁止盲跑 `pnpm release`、`release:beta`、`release:alpha`（历史脚本包含版本、标签、远程推送操作）。项目旧 homepage、bugs、发布脚本或自动更新字段可能仍指向上游，正式分发前逐项审查。
+开发用 `pnpm dev`，启动前必须确认独立测试配置/目录，避免沿用原版 Biu 用户资料。上述命令不意味着全新电脑已验收。
+
+**构建注意：当前 `pnpm build` 不是纯源码编译。** 它会通过 [`pluginElectron`](plugins/rsbuild-plugin-electron.ts) 的 `onAfterBuild` 调用[原版 Biu 打包器](plugins/electron-build.ts)，使用上游应用 ID、名称、卸载删除 AppData 的设置和按标签发布至上游仓库的配置。不能将其产物用于 Capsule 安装验收；日志捕获打包异常后不重新抛出，退出码 0 也不证明安装器成功生成。正式离线打包仅按 [Capsule Windows 构建说明](release/windows/README.md)。纯编译命令尚待独立实现及干净 Windows clone 验证。禁止盲跑 `pnpm release`、`release:beta`、`release:alpha`（历史脚本包含版本、标签、远程推送操作）。项目旧 homepage、bugs、发布脚本或自动更新字段可能仍指向上游，正式分发前逐项审查。
 
 ## 3. 源码导航
 
@@ -100,7 +101,7 @@ electron-builder --prepackaged win-unpacked --win nsis --x64 --publish never --c
 按优先级接续：
 
 - **P0：实际 v31 安装器 UI 回归。** 完整真实在线歌词、任务栏点击/配色/重启、多屏仍未完成。历史隔离歌词 QA 提前退出，检查真实 userData 初始化顺序、单实例锁、启动日志、实际窗口；使用隔离 profile，不动原版和已使用的数据。
-- **P1：新机器可构建/打包。** 去掉历史同级目录的隐式依赖，记录锁定工具版本、下载校验、独立构建入口与完整对应源码，修复全项目严格 TypeScript 的第三方声明问题。实际执行干净 clone 后编译/回归/安装再结项。
+- **P1：新机器可构建/打包。** 提供不触发上游打包钩子的纯编译入口，仍生成 Electron main/preload 与 renderer bundle；验证干净 Windows clone 的锁定依赖安装、Vitest、编译产物、无新增安装器及失败退出码。随后去掉历史同级目录的隐式依赖，记录锁定工具版本、下载校验、独立构建入口与完整对应源码，修复全项目严格 TypeScript 的第三方声明问题。实际执行干净 clone 后编译/回归/安装再结项。
 - **P1：既有功能不丢失。** 所有三处勾选播放/下载、单击播放、歌单多 P 往返、配置备份及失效记录均纳入统一实包清单。
 - **P2：B 站默认收藏夹。** 尚待明确是云端收藏夹还是 Biu 本地分组；未确认前不改变云端行为。
 - **P2：失效链接与本地文件关联。** 设计显式绑定/切换播放来源，确认身份不按同名自动假设。保留条目及本地文件，清理失效时不丢本地备份。
