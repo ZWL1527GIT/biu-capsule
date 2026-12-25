@@ -2,6 +2,11 @@
 
 基于 [wood3n/biu](https://github.com/wood3n/biu) 的非官方二开，重点是 **Windows 11 主任务栏歌词**和**桌面浮动歌词胶囊**。与哔哩哔哩及上游项目均无官方关联。
 
+## 开发与维护
+
+- [二开更新日志](CHANGELOG-CAPSULE.md)：独立记录各版本功能、修复、优化、验收及未完成事项；上游 CHANGELOG 保留。
+- [维护交接说明](HANDOFF-CAPSULE.md)：新电脑接手、源码导航、构建与测试、发行检查和后续待办。
+
 ## v31 · Windows x64 离线预发布
 
 **[下载安装包](https://github.com/ZWL1527GIT/biu-capsule/releases/download/v1.16.0-biu-capsule.2/Biu-Capsule-v31-win-x64-setup.exe)**（约 107 MiB） · [发布页、校验文件及 FFmpeg 对应源码](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.2) · [更新记录](RELEASE-NOTES-v31.md) · [Windows 验收记录](release/windows/VALIDATION-v31.md)
