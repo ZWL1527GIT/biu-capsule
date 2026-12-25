@@ -8,6 +8,7 @@
 
 | 版本 | 日期 | 发布范围 |
 |---|---|---|
+| v33 / [v1.16.0-biu-capsule.3](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.3) | 2026-12-25 | Windows x64 完整离线预发布，未签名；最终提交 `20378f06964014578ddce0528461ce9ac396f7b8`，安装器、对应源码及校验均已核验 |
 | v31 / [v1.16.0-biu-capsule.2](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.2) | 2026-12-23 | Windows x64 完整离线安装器（未签名，预发布）；源码提交 `34c3e71d8652c2ec5f5d3d41a21b8265ebbaa6fe`；同时发布 FFmpeg/LAME 对应源码与校验 |
 | v23 / [v1.16.0-biu-capsule.1-source](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.1-source) | 2026-12-22 | 源码预览；提交 `c969558`；无安装器 |
 | 本地测试 v12–v22、v24–v30 | 2026-12-20 至 22 | 独立测试路径；不代表均已公开发布 |
@@ -116,12 +117,13 @@
 - 以当日本地未提交源码快照独立构建；包含本地歌单、本地音源关联、分 P 选择、队列优化、失效清理撤销及任务栏新外观/展开面板。仅说明已编入，不代表全部验收。
 - 测试程序：`../biu-melos-20261225-integrated-v32/Biu-Test/Biu-Melos-Test.exe`。保留完整 Biu-Test 目录，使用独立 Test-Profile-v32；未迁移旧歌单/登录，未覆盖原版或 v31，未上传 GitHub。禁止自动更新。
 - Electron 主进程、preload、renderer 独立构建成功；最终实包离线启动验证通过（主界面、preload、本地歌单页、设置页）。源码全量回归 148 通过、8 失败、8 跳过；失败涉及旧清理界面/BVID fixture、歌词缓存 mock、歌单 Router 测试上下文，尚需修正测试并复验。使用离线发行同源 LGPL FFmpeg 的实际转换与本地 HTTP 下载回归 9 通过、2 跳过。在线播放/歌词、任务栏真实交互、多屏及新增业务完整验收未完成。
-- ASAR SHA256：`F748DA7FBA6BBFB29D862BAD75C2E0AB12F0202D15F9BA693CC5D516FC9F04C7`。详细报告、构建与测试日志、源码清单和 SHA256 校验文件见 `../biu-melos-20261225-integrated-v32/VALIDATION-v32.md` 所在目录；当前公开发行仍为 v31。
+- ASAR SHA256：`F748DA7FBA6BBFB29D862BAD75C2E0AB12F0202D15F9BA693CC5D516FC9F04C7`。详细报告、构建与测试日志、源码清单和 SHA256 校验文件见 `../biu-melos-20261225-integrated-v32/VALIDATION-v32.md` 所在目录；当时公开发行仍为 v31。
 
 ### v33 源码更新与本地验证候选版（2026-12-25）
 - 修复歌词缓存 IPC 写入失败被吞掉的问题（electron/ipc/store.ts），保存失败能正确反馈；补齐真实 handler 回归。恢复旧失效清理、歌词偏移与歌单分P测试，保留清理保护/撤销、100分集合并与准确CID等业务断言，未删除失败断言以掩盖问题。
 - 当前快照完整 FFmpeg 回归：37/37文件，164通过、0失败、2条件跳过；旧无MP3编码器场景另跑3通过、8条件跳过，缺编码器相关两项亦通过。实际隔离 EXE 11项通过：本地歌单创建/刷新/删除/撤销、失效清理及队列撤销、分P勾选精确播放/单击、歌词偏移真实存储及跨窗切歌、浮动胶囊原生窗口初始位置稳定。所有测试为合成数据或本地模拟，不迁移真实歌单。真实任务栏嵌入点击/展开/收起、在线歌词及下载、多屏完整交互仍待验。
 - 独立测试程序：../biu-melos-20261225-validation-v33/Biu-Test/Biu-Melos-Test.exe；ASAR SHA256 0F5A43F2EB71559FE032DCE26A08E5188E8C5F0DA00A73D91034633ADAA16F42；独立 Test-Profile-v33，非正式安装/发布。详见同级 VALIDATION-v33.md、验证源码哈希与日志。原版与 v31/v32 保持不变，自动更新禁用。
-- 本轮将经过核验的 v33 源码、回归测试与维护文档同步至二开仓库。v33 未发布公开安装附件；当前公开安装器仍为 v31，不能将 v33 源码更新视作 v31 二进制更新。
+- 本轮将经过核验的 v33 源码、回归测试与维护文档同步至二开仓库。当时尚未公开 v33 安装附件；源代码提交没有更改 v31 二进制。
 - 记录 [第三方来源与许可](THIRD-PARTY.md)、[v33 验证与更新说明](RELEASE-NOTES-v33.md)；补充避免误用上游 `pnpm build` 隐式打包器的安全说明。
-- v33 完整 Windows x64 离线预发布安装器已制作及本机核验（源码未重编接入上游发布器）；实际安装、卸载保留隔离资料、安装 payload 11 项 QA、内置 FFmpeg 回归 9 通过、2 条件跳过。未签名。公开附件状态以 Releases 为准；SHA256 和详细范围见 [VALIDATION-v33.md](release/windows/VALIDATION-v33.md)。
+- v33 完整 Windows x64 离线预发布安装器已制作及本机核验（源码未重编接入上游发布器）；实际安装、卸载保留隔离资料、安装 payload 11 项 QA、内置 FFmpeg 回归 9 通过、2 条件跳过。未签名。SHA256 和详细范围见 [VALIDATION-v33.md](release/windows/VALIDATION-v33.md)。
+- 2026-12-25 17:44（UTC+8）：[v33 完整离线安装器](https://github.com/ZWL1527GIT/biu-capsule/releases/download/v1.16.0-biu-capsule.3/Biu-Capsule-v33-win-x64-setup.exe) 及对应源码、SHA256SUMS.txt 已公开预发布，tag 指向 `20378f06964014578ddce0528461ce9ac396f7b8`；三件附件远端大小和 SHA256 均与本地一致，旧 v31 不变。

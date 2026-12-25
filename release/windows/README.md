@@ -14,4 +14,4 @@
 
 应用标识 `io.github.zwl1527git.biu-capsule` 保持不变，正式 AppData 为 `Biu Capsule`，安装不自动运行、上游自动更新禁用、卸载保留用户资料。已有原版 Biu 和内部测试版档案不动。
 
-见 [VALIDATION-v33.md](VALIDATION-v33.md) 的本地验收、哈希及限制。真实在线歌词、系统任务栏物理点击与多屏仍未完成验收，安装器未签名，作为 Windows x64 预发布测试版，不是稳定版。公开上传状态以 [GitHub Releases](https://github.com/ZWL1527GIT/biu-capsule/releases) 实际存在的资产为准。
+见 [VALIDATION-v33.md](VALIDATION-v33.md) 的本地验收、哈希及限制。真实在线歌词、系统任务栏物理点击与多屏仍未完成验收，安装器未签名，作为 Windows x64 预发布测试版，不是稳定版。安装器、源码归档与校验文件已在 [v33 预发布](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.3) 公开，三项远端大小及 SHA256 验证一致。

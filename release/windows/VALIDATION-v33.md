@@ -18,5 +18,9 @@
 ## 未验证
 
 - 真实生产 AppData 的启动/升级路径、系统任务栏嵌入及实体点击/展开/关闭、在线歌曲/歌词/下载、多屏完整交互尚未完成实机验收。没有把复制出的隔离 QA 验收冒充正式用户配置启动。
-- 仅 Windows x64，安装器未数字签名。当前为预发布候选；公开资产实际状态以 Releases 为准。
+- 仅 Windows x64，安装器未数字签名。已公开为 [v33 预发布测试版](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.3)。
 - 源码测试 164 通过、2 条件跳过且另测旧编码器场景，详见 [RELEASE-NOTES-v33.md](../../RELEASE-NOTES-v33.md)；不得把源码回归当全部实机 UI 通过。
+
+## 公开发布核验
+
+2026-12-25 17:44（UTC+8）[v1.16.0-biu-capsule.3](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.3) 发布为未签名预发布，tag 指向 `20378f06964014578ddce0528461ce9ac396f7b8`。上述安装器、FFmpeg 对应源码及 SHA256SUMS 三个附件的实际 GitHub digest 和大小均与本地记录一致，旧 v31 未修改。

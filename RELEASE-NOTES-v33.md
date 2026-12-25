@@ -1,6 +1,6 @@
 # v33 源码更新与本地验证说明（2026-12-25）
 
-本次提交为经 Windows 本地验证的源码候选版，另已生成独立 Windows x64 完整离线安装器，实际公开上传状态以 GitHub Releases 为准。v33 本地测试包独立配置、禁用上游自动更新、不覆盖原版或旧测试包。
+本次源代码及独立 Windows x64 完整离线安装器已在 [v1.16.0-biu-capsule.3](https://github.com/ZWL1527GIT/biu-capsule/releases/tag/v1.16.0-biu-capsule.3) 公开预发布；[下载安装包](https://github.com/ZWL1527GIT/biu-capsule/releases/download/v1.16.0-biu-capsule.3/Biu-Capsule-v33-win-x64-setup.exe)。发布标签精确指向提交 `20378f06964014578ddce0528461ce9ac396f7b8`，三个附件的远端 SHA256 和大小均已核对。v33 本地测试包独立配置、禁用上游自动更新、不覆盖原版或旧测试包。
 
 ## 更新范围
 
