@@ -1,5 +1,5 @@
 import { notifyLyricsChanged } from "@/components/current-lyric/changes";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { addToast, Button, Slider } from "@heroui/react";
 import {
@@ -18,17 +18,21 @@ import { useShallow } from "zustand/react/shallow";
 
 import { getPlayModeList } from "@/common/constants/audio";
 import { toggleMiniMode } from "@/common/utils/mini-player";
+import { formatImageUrl } from "@/common/utils/url";
 import { LyricPreferenceControls, SyncedLyric } from "@/components/current-lyric";
 import Image from "@/components/image";
 import FocusMode from "@/components/focus-mode";
 import { parseTimedLyrics } from "@/components/timed-lyrics-3d";
 import { usePlayProgress } from "@/store/play-progress";
 
+import { useTaskbarMaterial } from "../taskbar-capsule/appearance";
+import { coverAccent, useCoverHue } from "../taskbar-capsule/cover-accent";
 import { usePlayState } from "./play-state";
-import { sendCompanionCommand, useCompanionSync } from "./use-companion-sync";
+import { seekCompanion, sendCompanionCommand, useCompanionSync } from "./use-companion-sync";
 import { useStyle } from "./use-style";
 
 const PlayModeList = getPlayModeList(16);
+const coverParams = "672w_378h_1c.avif";
 
 const CoverView = memo(() => {
   const cover = usePlayState(s => s.cover);
@@ -36,12 +40,13 @@ const CoverView = memo(() => {
   return (
     <div className="relative h-full w-[100px] flex-shrink-0">
       <Image
+        key={cover}
         removeWrapper
         radius="none"
         src={cover}
         width={100}
         height="100%"
-        params="672w_378h_1c.avif"
+        params={coverParams}
         loading="eager"
         decoding="async"
         style={{ transform: "translateZ(0)", backfaceVisibility: "hidden", willChange: "transform", contain: "paint" }}
@@ -51,12 +56,36 @@ const CoverView = memo(() => {
   );
 });
 
+function CardStage({ children }: { children: ReactNode }) {
+  const cover = usePlayState(state => state.cover);
+  const playing = usePlayState(state => state.isPlaying);
+  const rate = usePlayState(state => state.rate);
+  const { options, motion } = useTaskbarMaterial();
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+  // Sample the same thumbnail as CoverView instead of requesting the full artwork.
+  const hue = useCoverHue(formatImageUrl(cover, coverParams), options.coverTint && !hidden, motion);
+  return (
+    <div className="card-lyrics window-no-drag min-h-0 flex-1" style={{ ...coverAccent(hue), "--lyric-rate": rate } as CSSProperties}
+      data-motion={motion} data-playing={playing && !hidden}>
+      {children}
+    </div>
+  );
+}
+
 const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
-  const { isSingle, isPlaying, title, duration, playMode, playId, bvid, aid, cid } = usePlayState(
+  const { isSingle, isPlaying, rate, title, artist, duration, playMode, playId, bvid, aid, cid } = usePlayState(
     useShallow(state => ({
       isSingle: state.isSingle,
       isPlaying: state.isPlaying,
+      rate: state.rate,
       title: state.title,
+      artist: state.artist,
       duration: state.duration,
       playMode: state.playMode,
       playId: state.playId,
@@ -107,9 +136,8 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
     }
   };
 
-  const handleSeek = (v: number) => {
-    sendCompanionCommand("seek", { currentTime: v });
-  };
+  const handleSeek = (seconds: number) => seekCompanion(seconds, playId, cid);
+  const seekLyric = duration > 0 ? handleSeek : undefined;
 
   const togglePlayMode = () => {
     sendCompanionCommand("togglePlayMode");
@@ -130,8 +158,9 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
   if (desktopCard && focusOpen) {
     return (
       <FocusMode
-        title={title}
-        lyric={<SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant="3d" />}
+        title={title} artist={artist} playing={isPlaying} rate={rate}
+        lyric={<SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant="3d"
+          onSeek={seekLyric} />}
         controls={(
           <div className="flex justify-center gap-2">
             <Button isIconOnly isDisabled={!title || isSingle} aria-label="上一首" onPress={prev}><RiSkipBackFill /></Button>
@@ -183,7 +212,7 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
       ) : (
       <div className="flex min-h-0 flex-1 items-center">
         <CoverView />
-        <div className="flex min-w-0 flex-1 flex-col space-y-1 px-2">
+        <div className={clx("flex min-w-0 flex-1 flex-col space-y-1 px-2", desktopCard && "relative h-full")}>
           <div className="flex min-w-0 flex-col">
             {title ? (
               <span className="truncate text-center text-sm font-medium">{title}</span>
@@ -191,9 +220,14 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
               <span className="text-center text-sm text-zinc-500">暂无播放内容</span>
             )}
           </div>
-          <SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant={desktopCard ? "3d" : "flat"} />
+          {desktopCard ? (
+            <CardStage>
+              <SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant="3d" onSeek={seekLyric} />
+            </CardStage>
+          ) : <SyncedLyric key={playId} bvid={bvid} aid={aid} cid={cid} variant="flat" />}
           <div className="window-no-drag mt-1 flex items-center">
             <Slider
+              key={JSON.stringify([playId, cid])}
               aria-label="播放进度"
               minValue={0}
               maxValue={duration}
@@ -213,7 +247,7 @@ const MiniPlayer = ({ desktopCard = false }: { desktopCard?: boolean }) => {
               }}
             />
           </div>
-          <div className="flex items-center justify-between space-x-1">
+          <div className={desktopCard ? "grid grid-cols-[1fr_auto_1fr] items-center" : "flex items-center justify-between space-x-1"}>
             <Button
               isIconOnly
               size="sm"

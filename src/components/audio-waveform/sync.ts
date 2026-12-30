@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createBiuSpectrumReader } from "./index";
 
 const channelName = "biu-taskbar-spectrum";
@@ -33,11 +33,22 @@ export function usePublishBiuSpectrum() {
   }, []);
 }
 
+function observeVisibility(notify: () => void) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
+
+const isVisible = () => !document.hidden;
+
 export function useBiuSpectrum(enabled: boolean) {
+  // Only suspend the requesting window. The player may be minimized while the
+  // taskbar is visible and still needs fresh samples.
+  const visible = useSyncExternalStore(observeVisibility, isVisible, () => false);
+  const active = enabled && visible;
   const [spectrum, setSpectrum] = useState<number[] | null>(null);
   useEffect(() => {
     setSpectrum(null);
-    if (!enabled || typeof BroadcastChannel === "undefined") return;
+    if (!active || typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(channelName);
     let timeout: ReturnType<typeof setTimeout>;
     channel.onmessage = ({ data }) => {
@@ -54,6 +65,6 @@ export function useBiuSpectrum(enabled: boolean) {
       clearInterval(sampler);
       clearTimeout(timeout);
     };
-  }, [enabled]);
-  return enabled ? spectrum : null;
+  }, [active]);
+  return active ? spectrum : null;
 }

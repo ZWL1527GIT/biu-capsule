@@ -16,10 +16,11 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
   const collectedFavorites = useFavoritesStore(state => state.collectedFavorites);
 
   return (
-    <div className="space-y-6">
-      <h2>设置侧边菜单项显示和隐藏</h2>
-      <div className="w-full space-y-8">
-        <div className="flex w-full items-start space-x-[100px]">
+    <section className="settings-panel settings-menu" aria-labelledby="settings-menu-title">
+      <h2 id="settings-menu-title">菜单设置</h2>
+      <p className="settings-description">选择在侧边栏显示的菜单项。</p>
+      <div className="settings-menu-groups">
+        <div className="settings-menu-group">
           <div className="text-medium font-medium">系统默认菜单</div>
           <div className="max-w-[480px]">
             <Controller
@@ -57,7 +58,7 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
 
         {user?.isLogin && (
           <>
-            <div className="flex w-full items-start space-x-[100px]">
+            <div className="settings-menu-group">
               <div className="text-medium font-medium">个人创建菜单</div>
               <div className="max-w-[480px]">
                 <Controller
@@ -94,7 +95,7 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
                 />
               </div>
             </div>
-            <div className="flex w-full items-start space-x-[100px]">
+            <div className="settings-menu-group">
               <div className="text-medium font-medium">个人收藏菜单</div>
               <div className="max-w-[480px]">
                 <Controller
@@ -134,7 +135,7 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
           </>
         )}
       </div>
-    </div>
+    </section>
   );
 };
 

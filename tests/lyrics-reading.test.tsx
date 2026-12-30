@@ -10,11 +10,17 @@ const fixture = vi.hoisted(() => ({
   seek: vi.fn(),
 }));
 vi.mock("@/store/play-list", () => ({
-  usePlayList: Object.assign((selector: any) => selector({ playId: fixture.item.id }), {
+  usePlayList: Object.assign((selector: any) => selector({ playId: fixture.item.id, getPlayItem: () => fixture.item }), {
     getState: () => ({ getPlayItem: () => fixture.item, seek: fixture.seek }),
   }),
 }));
-vi.mock("@/components/lyrics/get-lyrics", () => ({ getLyricsByBili: vi.fn(async () => []) }));
+const lyricService = vi.hoisted(() => ({ request: vi.fn(async (..._args: any[]): Promise<any> => []), bodies: new Map<string, any>(), seq: 0 }));
+vi.mock("@/service/web-player", () => ({ getWebPlayerInfo: vi.fn(async (params: any) => {
+ const rows = await lyricService.request(params); const url = 'https://fixture.invalid/subtitle-' + (++lyricService.seq);
+ lyricService.bodies.set(url, { body: (rows ?? []).map((row: any) => ({ from: row.time / 1000, content: row.text })) });
+ return { code: 0, data: { subtitle: { subtitles: [{ subtitle_url: url }] } } };
+}) }));
+vi.mock("@/service/ai-lyrics", () => ({ getLyric: vi.fn(async (url: string) => lyricService.bodies.get(url)) }));
 vi.mock("@/components/lyrics-search-modal", () => ({ default: () => null }));
 vi.mock("@/components/lyrics/font-size-control", () => ({ default: () => null }));
 vi.mock("@/components/lyrics/offset-control", () => ({ default: () => null }));
@@ -146,24 +152,24 @@ it("clamps an offset-adjusted jump before the beginning to zero", async () => {
   expect(fixture.seek).toHaveBeenCalledExactlyOnceWith(0);
 });
 
-import {getLyricsByBili} from '@/components/lyrics/get-lyrics';
+
 import {planPlaylist} from '@/pages/song-management/transfer';
 it.each([{lyrics:'invalid cache'}, {tLyrics:'[00:01]translation only'}])('falls back from unusable cache to exact imported part', async cached=>{
  const plan=planPlaylist([{kind:'video',title:'collection',bvid:'BV1234567890',cid:'1199',pageTitle:'part100'}],[],[]);
  fixture.item=plan.additions[0] as any; fixture.store={'BV1234567890-1199':cached};
- vi.mocked(getLyricsByBili).mockResolvedValue([{time:1000,text:'subtitle part100'}]);
- await render();expect(getLyricsByBili).toHaveBeenCalledWith({bvid:'BV1234567890',cid:1199});
+ lyricService.request.mockResolvedValue([{time:1000,text:'subtitle part100'}]);
+ await render();expect(lyricService.request).toHaveBeenCalledWith({bvid:'BV1234567890',cid:1199});
  expect(host.textContent).toContain('subtitle part100');
 });
 it('continues online after cache read failure and retries failed requests',async()=>{
  (window.electron.getStore as any).mockRejectedValue(new Error('cache unavailable'));
- vi.mocked(getLyricsByBili).mockRejectedValueOnce(new Error('request failed')).mockResolvedValueOnce([{time:1000,text:'recovered'}]);
+ lyricService.request.mockRejectedValueOnce(new Error('request failed')).mockResolvedValueOnce([{time:1000,text:'recovered'}]);
  await render();expect(host.textContent).toContain('歌词加载失败');
  await act(async()=> Array.from(host.querySelectorAll('button')).find(x=>x.textContent==='重试歌词')!.click());
  expect(host.textContent).toContain('recovered');expect(host.textContent).not.toContain('歌词加载失败');
 });
 it('ignores previous track subtitle arriving after a new track',async()=>{
- fixture.store={};let resolve:any;vi.mocked(getLyricsByBili).mockImplementationOnce(()=>new Promise(r=>{resolve=r}));
- await render();fixture.item={id:'second',bvid:'BV2',cid:'2'};vi.mocked(getLyricsByBili).mockResolvedValue([{time:0,text:'new track'}]);await render();
+ fixture.store={};let resolve:any;lyricService.request.mockImplementationOnce(()=>new Promise(r=>{resolve=r}));
+ await render();fixture.item={id:'second',bvid:'BV2',cid:'2'};lyricService.request.mockResolvedValue([{time:0,text:'new track'}]);await render();
  await act(async()=>resolve([{time:0,text:'old track'}]));expect(host.textContent).toContain('new track');expect(host.textContent).not.toContain('old track');
 });

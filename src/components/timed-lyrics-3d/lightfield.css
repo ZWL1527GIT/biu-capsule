@@ -1,0 +1,54 @@
+/* Keep color interpolation on the card shell across keyed lyric replacements. */
+@property --card-stage-light {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7edccd;
+}
+.card-lyrics { --card-stage-light: var(--cover-dark, #7edccd); }
+
+/* A fixed mask keeps the edges still while the light moves inside the cylinder. */
+.stage-lightfield {
+  position: absolute;
+  z-index: -1;
+  inset: -15% -20%;
+  pointer-events: none;
+  --wash: color-mix(in srgb, var(--stage-light) 18%, transparent);
+  --reflection: color-mix(in srgb, var(--stage-light) 9%, transparent);
+  mask-image: radial-gradient(ellipse 38% 43%, black 24%, transparent);
+}
+.stage-lightfield > i {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+.stage-lightfield > [data-lit="true"] { opacity: 1; visibility: visible; }
+.stage-lightfield > [data-texture="light"] {
+  background: radial-gradient(ellipse 48% 49% at 50% 50%, var(--wash), transparent);
+}
+.stage-lightfield > [data-texture="water"] {
+  --drift: stage-tide;
+  background: repeating-radial-gradient(ellipse 55% 40% at 50% 58%, transparent 0 10%, var(--reflection) 14%, transparent 19%),
+    radial-gradient(ellipse at 42% 46%, var(--wash), transparent 55%);
+}
+.stage-lightfield > [data-texture="aurora"] {
+  --drift: stage-aurora;
+  background: linear-gradient(116deg, transparent 19%, var(--wash) 34%, transparent 46%, #918aff21 59%, var(--reflection) 66%, transparent 81%),
+    radial-gradient(ellipse 36% 70% at 62% 48%, var(--reflection), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card-lyrics[data-motion="depth"] { transition: --card-stage-light 420ms ease; }
+  .card-lyrics[data-motion="soft"] { transition: --card-stage-light 260ms ease; }
+  :is([data-motion="depth"], [data-motion="soft"]) .stage-lightfield > i {
+    transition: opacity 260ms ease-in-out, visibility 260ms linear;
+  }
+  [data-motion="depth"] .stage-lightfield > i {
+    animation: var(--drift, stage-glide) 9s ease-in-out infinite alternate paused;
+  }
+  :is(.taskbar-panel[data-playing="true"][data-closing="false"], .card-lyrics[data-playing="true"], .focus-mode[data-paused="false"]) .stage-lightfield > [data-lit="true"] {
+    animation-play-state: running;
+  }
+}
+@keyframes stage-glide { from { transform: translateX(-6%) skewX(-6deg); } to { transform: translateX(6%) skewX(6deg); } }
+@keyframes stage-tide { from { transform: scale(.9); } to { transform: scale(1.13); } }
+@keyframes stage-aurora { from { transform: translateX(-8%) skewX(-9deg); } to { transform: translateX(8%) skewX(5deg); } }

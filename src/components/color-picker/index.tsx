@@ -16,9 +16,10 @@ export interface ColorPickerProps {
   isOpen?: boolean;
   /** 打开状态变更回调（不传则使用不受控） */
   onOpenChange?: (open: boolean) => void;
+  popoverClassName?: string;
 }
 
-const ColorPicker: React.FC<ColorPickerProps> = ({ presets, value, onChange, children, isOpen, onOpenChange }) => {
+const ColorPicker: React.FC<ColorPickerProps> = ({ presets, value, onChange, children, isOpen, onOpenChange, popoverClassName }) => {
   const [hexInput, setHexInput] = useState(value?.replace("#", "") || "");
 
   useEffect(() => {
@@ -38,7 +39,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ presets, value, onChange, chi
   return (
     <Popover radius="md" placement="bottom-start" offset={8} isOpen={isOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger>{children}</PopoverTrigger>
-      <PopoverContent className="bg-content2 w-64 p-2">
+      <PopoverContent className={`bg-content2 w-64 p-2 ${popoverClassName ?? ""}`}>
         <HexColorPicker color={value} onChange={handleChange} style={{ width: "100%" }} />
         {Boolean(presets) && (
           <div className="mt-2 flex w-full flex-wrap gap-2">

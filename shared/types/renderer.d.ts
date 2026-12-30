@@ -82,7 +82,10 @@ declare global {
     toggleMiniPlayer: () => Promise<void>;
     onCapsuleClickThrough: (callback: (value: boolean) => void) => () => void;
     onTaskbarTheme: (callback: (dark: boolean) => void) => () => void;
-    onTaskbarPanelDismiss: (callback: () => void) => () => void;
+    onTaskbarPanelState: (callback: (expanded: boolean, edge: "top" | "bottom") => void) => () => void;
+    taskbarPanelClose: (...args: [phase: "start"] | [phase: "finish", closeId: number]) => void;
+    taskbarPanelScrubbing: (active: boolean) => void;
+    onTaskbarPanelDismiss: (callback: (closing: boolean, closeId: number) => void) => () => void;
     setTaskbarWidth: (width: number) => Promise<void>;
     toggleTaskbarPanel: () => Promise<void>;
     taskbarInlineStatus: () => Promise<string>;

@@ -7,13 +7,14 @@ import { formatElectronAcceleratorForDisplay, mapKeyToElectronAccelerator } from
 
 interface ShortcutRecorderProps {
   value: string;
+  ariaLabel?: string;
   isDisabled?: boolean;
   isInvalid?: boolean;
   errorMessage?: string;
   onChange: (value: string) => void;
 }
 
-const ShortcutKeyInput = ({ value, onChange, isDisabled, isInvalid, errorMessage }: ShortcutRecorderProps) => {
+const ShortcutKeyInput = ({ value, ariaLabel, onChange, isDisabled, isInvalid, errorMessage }: ShortcutRecorderProps) => {
   const [focused, setFocused] = useState(false);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -37,6 +38,7 @@ const ShortcutKeyInput = ({ value, onChange, isDisabled, isInvalid, errorMessage
 
   return (
     <Input
+      aria-label={ariaLabel}
       value={formatElectronAcceleratorForDisplay(value)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -44,7 +46,7 @@ const ShortcutKeyInput = ({ value, onChange, isDisabled, isInvalid, errorMessage
       color={focused ? "primary" : isInvalid ? "danger" : "default"}
       endContent={
         !isDisabled && value ? (
-          <button type="button" onClick={() => onChange("")} className="text-zinc-500 hover:text-zinc-300">
+          <button type="button" aria-label="清除快捷键" onClick={() => onChange("")} className="text-default-500 hover:text-foreground">
             <RiCloseCircleFill size={16} />
           </button>
         ) : null

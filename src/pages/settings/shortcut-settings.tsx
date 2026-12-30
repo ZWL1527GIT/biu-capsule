@@ -91,52 +91,63 @@ const ShortcutSettingsPage = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2>快捷键设置</h2>
-        <AsyncButton size="sm" radius="md" variant="flat" onPress={handleReset}>
+    <section className="settings-panel settings-shortcuts" aria-labelledby="settings-shortcuts-title">
+      <div className="settings-panel-header">
+        <h2 id="settings-shortcuts-title">快捷键设置</h2>
+        <AsyncButton size="sm" radius="md" variant="flat" className="settings-button" onPress={handleReset}>
           恢复默认
         </AsyncButton>
       </div>
 
-      <div className="grid grid-cols-[1fr_200px_200px] gap-4 text-sm font-medium text-zinc-500">
-        <div>功能说明</div>
-        <div>应用内快捷键</div>
-        <div>全局快捷键</div>
-      </div>
+      <p className="settings-description">点击输入框录入快捷键，按 Backspace 或 Delete 清除，按 Esc 退出录入。</p>
+      <div className="settings-shortcut-scroll" role="region" aria-label="快捷键列表" tabIndex={0}>
+        <div className="settings-shortcut-columns settings-shortcut-heading">
+          <div>功能说明</div>
+          <div>应用内快捷键</div>
+          <div>全局快捷键</div>
+        </div>
 
-      <div className="space-y-4">
-        {shortcuts.map(item => {
-          const globalShortcut = globalShortcuts.find(g => g.id === item.id) as ShortcutItem;
+        <div>
+          {shortcuts.map(item => {
+            const globalShortcut = globalShortcuts.find(g => g.id === item.id) as ShortcutItem;
 
-          return (
-            <div key={item.id} className="grid grid-cols-[1fr_200px_200px] items-start gap-4">
-              <div className="text-medium">{item.name}</div>
-              <ShortcutKeyInput
-                value={item.shortcut}
-                onChange={v => handleChangeShortcut(item.id, v)}
-                isInvalid={item.isConflict}
-                errorMessage={item.error}
-              />
-              {Boolean(globalShortcut) && (
-                <ShortcutKeyInput
-                  value={globalShortcut.shortcut}
-                  onChange={v => handleChangeGlobalShortcut(globalShortcut.id, v)}
-                  isDisabled={!enableGlobalShortcuts}
-                  isInvalid={globalShortcut.isConflict}
-                  errorMessage="与系统或其他应用快捷键冲突"
-                />
-              )}
-            </div>
-          );
-        })}
+            return (
+              <div key={item.id} className="settings-shortcut-columns settings-shortcut-row">
+                <div className="text-medium">{item.name}</div>
+                <div className="settings-shortcut-cell">
+                  <span className="settings-shortcut-mobile-label">应用内快捷键</span>
+                  <ShortcutKeyInput
+                    ariaLabel={`${item.name}的应用内快捷键`}
+                    value={item.shortcut}
+                    onChange={v => handleChangeShortcut(item.id, v)}
+                    isInvalid={item.isConflict}
+                    errorMessage={item.error}
+                  />
+                </div>
+                <div className="settings-shortcut-cell">
+                  <span className="settings-shortcut-mobile-label">全局快捷键</span>
+                  {globalShortcut ? (
+                    <ShortcutKeyInput
+                      ariaLabel={`${item.name}的全局快捷键`}
+                      value={globalShortcut.shortcut}
+                      onChange={v => handleChangeGlobalShortcut(globalShortcut.id, v)}
+                      isDisabled={!enableGlobalShortcuts}
+                      isInvalid={globalShortcut.isConflict}
+                      errorMessage="与系统或其他应用快捷键冲突"
+                    />
+                  ) : <span className="settings-shortcut-empty">—</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <div className="text-end">
+      <div className="settings-shortcut-footer">
         <Checkbox color="primary" isSelected={enableGlobalShortcuts} onValueChange={handleToggleEnableGlobalShortcut}>
           启用全局快捷键
         </Checkbox>
       </div>
-    </div>
+    </section>
   );
 };
 

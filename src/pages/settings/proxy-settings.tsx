@@ -16,7 +16,9 @@ const PROXY_TYPE_OPTIONS: { key: ProxyType; label: string }[] = [
 
 const ProxySettings: React.FC<ProxySettingsProps> = ({ control }) => {
   return (
-    <Form className="space-y-6">
+    <Form className="settings-panel settings-proxy" aria-labelledby="settings-proxy-title">
+      <h2 id="settings-proxy-title">代理设置</h2>
+      <p className="settings-description">选择 Biu 使用的网络代理，并填写连接信息。</p>
       <Controller
         control={control}
         name="proxySettings"
@@ -39,10 +41,13 @@ const ProxySettings: React.FC<ProxySettingsProps> = ({ control }) => {
           const showPassword = value.type === "http" || value.type === "socks5";
 
           return (
-            <div className="space-y-4">
+            <div className="settings-proxy-fields">
               <div className="w-[240px]">
                 <Select
                   disallowEmptySelection
+                  label="代理类型"
+                  labelPlacement="outside"
+                  classNames={{ popoverContent: "settings-popover" }}
                   aria-label="代理类型"
                   selectedKeys={new Set([value.type])}
                   onSelectionChange={keys => {
@@ -60,46 +65,44 @@ const ProxySettings: React.FC<ProxySettingsProps> = ({ control }) => {
 
               {(value.type === "http" || value.type === "socks4" || value.type === "socks5") && (
                 <>
-                  <div className="space-y-1">
-                    <div className="grid grid-cols-2 gap-4 text-sm text-zinc-500">
-                      <span>主机</span>
-                      <span>端口</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <Input placeholder="主机" value={value.host ?? ""} onValueChange={v => setProxy({ host: v })} />
-                      <Input
-                        placeholder="端口"
-                        inputMode="numeric"
-                        value={value.port ? String(value.port) : ""}
-                        onValueChange={v => {
-                          const trimmed = v.trim();
-                          const num = Number(trimmed);
-                          setProxy({ port: Number.isFinite(num) && num > 0 ? num : undefined });
-                        }}
-                      />
-                    </div>
+                  <div className="settings-proxy-row">
+                    <Input label="主机" labelPlacement="outside" aria-label="代理主机" placeholder="主机"
+                      value={value.host ?? ""} onValueChange={v => setProxy({ host: v })} />
+                    <Input
+                      label="端口"
+                      labelPlacement="outside"
+                      placeholder="端口"
+                      aria-label="代理端口"
+                      inputMode="numeric"
+                      value={value.port ? String(value.port) : ""}
+                      onValueChange={v => {
+                        const trimmed = v.trim();
+                        const num = Number(trimmed);
+                        setProxy({ port: Number.isFinite(num) && num > 0 ? num : undefined });
+                      }}
+                    />
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="grid grid-cols-2 gap-4 text-sm text-zinc-500">
-                      <span>用户名</span>
-                      {showPassword && <span>密码</span>}
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
+                  <div className="settings-proxy-row">
+                    <Input
+                      label="用户名"
+                      labelPlacement="outside"
+                      placeholder="用户名"
+                      aria-label="代理用户名"
+                      value={value.username ?? ""}
+                      onValueChange={v => setProxy({ username: v })}
+                    />
+                    {showPassword && (
                       <Input
-                        placeholder="用户名"
-                        value={value.username ?? ""}
-                        onValueChange={v => setProxy({ username: v })}
+                        label="密码"
+                        labelPlacement="outside"
+                        placeholder="密码"
+                        aria-label="代理密码"
+                        type="password"
+                        value={value.password ?? ""}
+                        onValueChange={v => setProxy({ password: v })}
                       />
-                      {showPassword && (
-                        <Input
-                          placeholder="密码"
-                          type="password"
-                          value={value.password ?? ""}
-                          onValueChange={v => setProxy({ password: v })}
-                        />
-                      )}
-                    </div>
+                    )}
                   </div>
                 </>
               )}

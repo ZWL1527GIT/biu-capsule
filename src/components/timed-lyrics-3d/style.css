@@ -1,37 +1,181 @@
-.timed-lyrics-3d {
-  min-height: 1.2em;
+@property --stage-fill {
+  syntax: "<percentage>";
+  initial-value: 100%;
+  inherits: false;
+}
+.lyric-material {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: #fff;
+}
+.lyric-material select {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  top: 0;
+  border: 1px solid #ffffff38;
+  border-radius: 8px;
+  background: #10182699;
+  color: white;
+  font: 500 12px/1.4 "Microsoft YaHei UI", system-ui, sans-serif;
+  padding: 5px;
+  cursor: pointer;
+}
+.lyric-material option { background: #171b24; }
+.lyric-material :focus-visible { outline: 2px solid white; outline-offset: -2px; }
+.focus-wheel {
+  --stage-light: var(--focus-b, #a8deff);
+  isolation: isolate;
+  position: relative;
+  container: focus-wheel / size;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
-  text-align: center;
-  perspective: 500px;
+  width: 100%;
+  height: 100%;
 }
-.timed-lyrics-3d span {
-  display: inline-block;
-  transition:
-    transform 160ms ease,
-    opacity 160ms ease,
-    text-shadow 160ms ease;
-  transform-origin: center bottom;
+.focus-wheel .lyric-wheel {
+  --step: 19cqh;
+  --arc: 19deg;
+  --wheel-radius: 60cqh;
+  --wheel-perspective: 300cqh;
+  --type: clamp(18px, min(4.8cqw, 8cqh), 64px);
 }
-.timed-lyrics-3d [data-state="future"] {
-  opacity: 0.5;
-}
-.timed-lyrics-3d [data-state="active"] {
-  transform: translateZ(18px) rotateX(-8deg);
-  text-shadow: 0 2px 6px currentColor;
-}
-@media (prefers-reduced-motion: reduce) {
-  .timed-lyrics-3d span {
-    transition: none;
-    transform: none;
+@container focus-wheel (height >= 215px) {
+  /* Leave space for two wrapped lines plus a translation at the front. */
+  .focus-wheel .lyric-wheel[data-dual-track] {
+    --arc: 21deg;
+    --step: 21cqh;
+    --type: clamp(16px, min(4.8cqw, 7.25cqh), 64px);
   }
 }
-
-/* Original static materials: no extra animation, audio capture or network. */
-.lyric-material { border-radius: 16px; padding: 8px; }
-.lyric-material[data-material="light"] { background: linear-gradient(135deg, #ffffff18, #ffffff04); }
-.lyric-material[data-material="water"] { background: repeating-radial-gradient(ellipse at 50% 120%, #0891b224 0 8px, #67e8f912 10px 14px, transparent 16px 24px); }
-.lyric-material[data-material="aurora"] { background: linear-gradient(125deg, #22c55e30, #a855f730 48%, #38bdf830); }
-.lyric-material select { display: block; margin: 0 0 6px auto; max-width: 100%; border-radius: 6px; background: #111827; color: #f8fafc; font-size: 11px; padding: 2px 6px; }
-.lyric-material select:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+.focus-row {
+  border: 0;
+  padding: .14em .4em;
+  background: transparent;
+  color: #ffffffa6;
+  text-align: center;
+  font: 600 var(--type)/1.25 "Segoe UI Variable Display", "Microsoft YaHei UI", system-ui, sans-serif;
+  text-shadow: 0 2px 14px #0006;
+  text-wrap: balance;
+}
+.focus-row[data-distance="0"] { color: white; }
+.focus-wheel [data-waiting="true"] .focus-row[data-distance="0"] { color: #ffffffad; }
+.focus-row:enabled:is(:hover, :focus-visible) { color: color-mix(in srgb, white 65%, var(--stage-light)); }
+.timed-lyrics-3d, .focus-translation {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  padding: .08em 0;
+}
+.focus-translation { -webkit-line-clamp: 1; }
+.focus-row .wheel-secondary {
+  font-size: .55em;
+  font-weight: 450;
+  color: #ffffffe0;
+}
+.focus-row .wheel-secondary .wheel-neighbor { padding: .08em 0; }
+.focus-track { display: contents; }
+/* Compact stages use one line. On larger stages only switch to the moving
+   track when the original or translation exceeds its own line clamp. */
+@media (prefers-reduced-motion: no-preference) {
+  @container focus-wheel (height < 215px) {
+    .focus-row { --stage-display: block; --stage-wrap: pre; }
+  }
+  .focus-row [data-stage-pan] { --stage-display: block; --stage-wrap: pre; }
+  :is([data-motion="depth"], [data-motion="soft"]) :is(.timed-lyrics-3d, .focus-translation) {
+    /* A height limit also catches a single word span wrapping internally.
+       Keep the full text measurable even when it exceeds the visible rows. */
+    display: block;
+    box-sizing: content-box;
+    max-height: 2lh;
+    white-space: var(--stage-wrap, pre-wrap);
+  }
+  :is([data-motion="depth"], [data-motion="soft"]) .focus-translation { max-height: 1lh; }
+  .focus-row [data-fade-start="true"] { --fade-left: 10px; }
+  .focus-row [data-fade-end="true"] { --fade-right: 10px; }
+  :is([data-motion="depth"], [data-motion="soft"]) .focus-row :is([data-fade-start], [data-fade-end]) {
+    mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px),
+      black calc(100% - var(--fade-right, 0px)), transparent);
+  }
+  :is([data-motion="depth"], [data-motion="soft"]) .focus-track {
+    display: var(--stage-display, contents);
+    position: relative;
+    width: max-content;
+    min-width: 100%;
+    transform: translateX(var(--pan-x, 0px));
+    transition: transform min(220ms, calc(var(--word-span, 1s) * .32)) linear;
+  }
+}
+.focus-track > [data-word] { display: inline-block; max-width: 100%; }
+.focus-track > [data-state="future"] { opacity: .52; --stage-fill: 0%; }
+.timed-lyrics-3d [data-state="active"] {
+  text-shadow: 0 0 .36em color-mix(in srgb, var(--stage-light) 55%, transparent);
+}
+.focus-track > [data-timed] {
+  color: transparent;
+  background: linear-gradient(90deg, white calc(var(--stage-fill) - .15em),
+    color-mix(in srgb, white 72%, var(--stage-light)) var(--stage-fill),
+    #ffffff94 calc(var(--stage-fill) + .15em));
+  background-clip: text;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-motion="depth"], [data-motion="soft"]) .focus-track > [data-word] {
+    --rise: min(180ms, calc(var(--word-span, 1s) * .3));
+    transition: translate var(--rise) ease, opacity var(--rise) ease,
+      --stage-fill min(120ms, calc(var(--word-span, 1s) * .18)) linear;
+  }
+  [data-motion="depth"] .timed-lyrics-3d [data-state="active"] { translate: 0 -.06em; }
+}
+:is(.card-lyrics[data-playing="false"], .focus-mode[data-paused="true"]) .focus-track,
+:is(.card-lyrics[data-playing="false"], .focus-mode[data-paused="true"]) .focus-track > [data-word],
+.focus-track[data-lyric-snap],
+.focus-track[data-lyric-snap] > [data-word] { transition: none !important; }
+@container focus-wheel (height < 215px) {
+  .focus-wheel .lyric-wheel {
+    --wheel-radius: 76cqh;
+    --arc: 25deg;
+    --step: 32cqh;
+    --type: clamp(14px, min(5.5cqw, 16.5cqh), 22px);
+  }
+  .focus-wheel .lyric-wheel [data-distance$="2"] { visibility: hidden; opacity: 0; pointer-events: none; }
+  .focus-row[data-paired] .timed-lyrics-3d { -webkit-line-clamp: 1; }
+  .focus-row .wheel-secondary { font-size: max(11px, .58em); }
+}
+/* The small desktop card has a draggable shell. Keep the selector next to its playback controls. */
+.card-lyrics .lyric-material { position: static; }
+.card-lyrics .focus-wheel {
+  background: linear-gradient(115deg, #162738, #152131);
+  border-radius: 10px;
+  --stage-light: var(--card-stage-light, #7edccd);
+}
+.card-lyrics .lyric-material select {
+  top: auto;
+  right: 8px;
+  bottom: 4px;
+  font-size: 11px;
+  padding: 3px;
+  -webkit-app-region: no-drag;
+}
+.card-lyrics .focus-empty { text-align: center; margin: 0; line-height: 1.5; }
+@container focus-wheel (height < 80px) {
+  .focus-wheel .lyric-wheel { --type: 14px; --step: 34cqh; --arc: 28deg; }
+  .focus-wheel .timed-lyrics-3d { -webkit-line-clamp: 1; }
+}
+@container focus-wheel (height < 68px) {
+  .focus-wheel [data-distance]:not([data-distance="0"]) { visibility: hidden; opacity: 0; pointer-events: none; }
+}
+@container focus-wheel (height < 100px) {
+  /* Keep the adjacent lines clear of the translation on the desktop card. */
+  .focus-wheel .lyric-wheel[data-dual-track] { --step: 37cqh; --arc: 30deg; }
+}
+@container focus-wheel (height < 74px) {
+  .focus-wheel .lyric-wheel[data-dual-track] [data-distance]:not([data-distance="0"]) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}

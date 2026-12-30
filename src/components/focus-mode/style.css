@@ -1,4 +1,4 @@
-.focus-mode { position: relative; isolation: isolate; min-height: 440px; height: 100%; width: 100%; overflow: hidden; background: var(--focus-base); color: #fff; display: flex; flex-direction: column; padding: 24px; box-sizing: border-box; }
+.focus-mode { position: relative; isolation: isolate; min-height: 0; height: 100vh; width: 100%; overflow: hidden; background: var(--focus-base); color: #fff; display: flex; flex-direction: column; padding: 24px; box-sizing: border-box; }
 .focus-mode:fullscreen { height: 100vh; padding: clamp(24px, 4vw, 72px); }
 .focus-light, .focus-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .focus-light { overflow: hidden; background: radial-gradient(ellipse at 20% 20%, var(--focus-a), transparent 65%), var(--focus-base); }
@@ -24,9 +24,26 @@
 .focus-song { margin-top: 24px; text-align: center; flex-shrink: 0; }
 .focus-song h1 { font-size: clamp(16px,2vw,24px); font-weight: 500; margin: 0; overflow-wrap: anywhere; }
 .focus-song p { margin: 6px 0 0; opacity: .7; font-size: 13px; }
-.focus-lyrics { flex: 1; min-height: 160px; overflow: auto; display: flex; align-items: center; justify-content: center; font-size: clamp(28px,4vw,64px); text-align: center; padding: 24px 0; text-shadow: 0 2px 24px #0009; }
+.focus-lyrics { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: clamp(28px,4vw,64px); text-align: center; padding: 24px 0; text-shadow: 0 2px 24px #0009; }
 .focus-lyrics > * { max-width: 100%; }
-.focus-empty { opacity: .7; font-weight: 300; }
+.focus-empty { opacity: .78; font: 400 clamp(14px, 2vw, 24px)/1.4 system-ui; }
+.focus-song h1, .focus-song p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 480px) {
+  .focus-mode, .focus-mode:fullscreen { padding: 7px 10px; }
+  .focus-toolbar { justify-content: space-between; flex-wrap: nowrap; font-size: 11px; gap: 4px; }
+  .focus-toolbar label { gap: 3px; white-space: nowrap; }
+  .focus-toolbar label:first-child { font-size: 0; min-width: 0; }
+  .focus-toolbar select { max-width: 29vw; font-size: 11px; }
+  .focus-toolbar button, .focus-toolbar select { padding: 3px 6px; border-radius: 6px; }
+  .focus-song { margin-top: 3px; }
+  .focus-song h1 { font-size: 12px; line-height: 17px; opacity: .8; }
+  .focus-song p { display: none; }
+  .focus-lyrics { padding: 0; }
+  .focus-mode .lyric-material { position: static; }
+  .focus-mode .lyric-material select { top: auto; bottom: 13px; right: 10px; font-size: 11px; padding: 3px; }
+  .focus-controls button { width: 32px; height: 32px; min-width: 32px; }
+  .focus-error { position: absolute; bottom: 42px; background: #101622; padding: 4px; }
+}
 .focus-controls { display: flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 16px; }
 .focus-error { font-size: 13px; text-align: center; }
 .focus-mode[data-paused='true'] .focus-light i { animation-play-state: paused; }

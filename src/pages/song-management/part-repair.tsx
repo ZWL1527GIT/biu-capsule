@@ -67,22 +67,22 @@ export function PartPicker({ bvid, title, scope, stale, duplicateAt, onConfirm, 
   const duplicate = cid ? duplicateAt(cid) : undefined;
 
   useEffect(() => {
-    let canceled = false;
+    const controller = new AbortController();
     setFailed(false);
     async function load() {
       try {
         if (!bvid || stale)
           throw new Error();
-        const { code, data } = await getWebInterfaceView({ bvid });
+        const { code, data } = await getWebInterfaceView({ bvid }, controller.signal);
         if (code !== 0 || data?.bvid !== bvid || !data.pages?.length ||
             !data.pages.every(page => Number.isSafeInteger(page.cid) && page.cid > 0)) throw new Error();
-        if (!canceled) setVideo(data);
+        if (!controller.signal.aborted) setVideo(data);
       } catch {
-        if (!canceled) setFailed(true);
+        if (!controller.signal.aborted) setFailed(true);
       }
     }
     void load();
-    return () => { canceled = true; };
+    return () => controller.abort();
   }, [bvid, stale, attempt]);
 
   function confirm() {

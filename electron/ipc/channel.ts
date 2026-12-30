@@ -83,6 +83,8 @@ export const channel = {
     toggleMini: "window:toggle-mini",
     taskbarWidth: "window:taskbar-width",
     toggleTaskbarPanel: "window:toggle-taskbar-panel",
+    taskbarPanelClose: "window:taskbar-panel-close",
+    taskbarPanelScrubbing: "window:taskbar-panel-scrubbing",
     taskbarInlineStatus: "window:taskbar-inline-status",
     capsuleClickThrough: "window:capsule-click-through",
     capsuleBackupWidth: "window:capsule-backup-width",

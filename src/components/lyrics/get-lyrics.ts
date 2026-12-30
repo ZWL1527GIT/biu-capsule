@@ -1,5 +1,16 @@
 import { getLyric } from "@/service/ai-lyrics";
 import { getWebPlayerInfo, type WebPlayerParams } from "@/service/web-player";
+import { parseTimedLyrics, type TimedLyricLine } from "../timed-lyrics-3d/timing";
+
+export async function loadLyricLines(cid: number, bvid?: string, aid?: string, raw?: string): Promise<TimedLyricLine[]> {
+  const lines = parseTimedLyrics(raw);
+  if (lines.length) return lines;
+  const params: WebPlayerParams = { cid };
+  if (bvid) params.bvid = bvid;
+  const aidNumber = Number(aid);
+  if (Number.isFinite(aidNumber) && aidNumber > 0) params.aid = aidNumber;
+  return (await getLyricsByBili(params)) ?? [];
+}
 
 export async function getLyricsByBili(params: WebPlayerParams) {
   const res = await getWebPlayerInfo(params);

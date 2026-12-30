@@ -3,7 +3,7 @@ import { BrowserWindow, ipcMain } from "electron";
 import { createMiniPlayer, destroyMiniPlayer, miniPlayer } from "../mini-player";
 import { lyricsCacheStore } from "../store";
 import { validTaskbarWidth } from "../../shared/taskbar-layout";
-import { setTaskbarWidth, toggleTaskbarPanel, getCompanion, toggleCompanion, setCapsuleDetails, dragCapsule, capsuleClickThrough, capsuleBackupWidth, taskbarInlineStatus } from "../windows/companion";
+import { panelCloseRequest, setPanelScrubbing, setTaskbarWidth, toggleTaskbarPanel, getCompanion, toggleCompanion, setCapsuleDetails, dragCapsule, capsuleClickThrough, capsuleBackupWidth, taskbarInlineStatus } from "../windows/companion";
 import { channel } from "./channel";
 import type { IpcHandlerProps } from "./types";
 
@@ -62,6 +62,12 @@ export function registerWindowHandlers({ getMainWindow }: IpcHandlerProps) {
   ipcMain.handle(channel.window.taskbarWidth, (event, width: unknown) => {
     if (event.sender !== getCompanion("taskbar-inline")?.webContents || event.senderFrame !== event.sender.mainFrame) return;
     if (validTaskbarWidth(width)) setTaskbarWidth(width);
+  });
+  ipcMain.on(channel.window.taskbarPanelClose, (event, phase: unknown, closeId: unknown) => {
+    if (event.senderFrame === event.sender.mainFrame) panelCloseRequest(event.sender, phase, closeId);
+  });
+  ipcMain.on(channel.window.taskbarPanelScrubbing, (event, active: unknown) => {
+    if (event.senderFrame === event.sender.mainFrame && typeof active === "boolean") setPanelScrubbing(event.sender, active);
   });
   ipcMain.handle(channel.window.toggleTaskbarPanel, event => {
     const anchor = getCompanion("taskbar-inline");

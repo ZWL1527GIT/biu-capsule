@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, CardBody } from "@heroui/react";
 import { getWebInterfaceView } from "@/service/web-interface-view";
 import { skipReason, videoVerdict, localDay, removable, playlistSignature, type CleanupSong, type CleanupResult } from "./model";
@@ -41,10 +41,11 @@ export default function LibraryCleanup({
   currentId?: string;
   onRemove: (ids: string[], expectedSignature: string) => Promise<string[]>;
 }) {
-  const signature = playlistSignature(songs);
+  const signature = useMemo(() => playlistSignature(songs), [songs]);
   const latest = useRef(signature);
   latest.current = signature;
   const run = useRef(0);
+  const request = useRef<AbortController | undefined>(undefined);
   const [rows, setRows] = useState<CleanupResult[]>([]);
   const [filter, setFilter] = useState<"all" | "missing" | "unknown">("all");
   const [limit, setLimit] = useState(50);
@@ -54,6 +55,7 @@ export default function LibraryCleanup({
   const [error, setError] = useState("");
   useEffect(() => {
     run.current++;
+    request.current?.abort();
     setRows([]);
     setSnapshot(undefined);
     setPhase(old => (old === "idle" ? "idle" : "stale"));
@@ -61,6 +63,7 @@ export default function LibraryCleanup({
   useEffect(
     () => () => {
       run.current++;
+      request.current?.abort();
     },
     [],
   );
@@ -77,12 +80,16 @@ export default function LibraryCleanup({
 
   function pause() {
     run.current++;
+    request.current?.abort();
     setPhase("paused");
   }
 
   async function scan(mode: "all" | "resume" | "retry" = "all") {
     if (!songs.length || busy || (mode !== "all" && !fresh)) return;
     const token = ++run.current;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     const active = () => token === run.current && latest.current === signature;
     setPhase("checking");
     setFilter("all");
@@ -112,7 +119,7 @@ export default function LibraryCleanup({
     for (const [bvid, group] of groups) {
       if (!active()) return;
       try {
-        const response = await getWebInterfaceView({ bvid });
+        const response = await getWebInterfaceView({ bvid }, controller.signal);
         if (!active()) return;
         if (response.code === 0 && (response.data?.bvid !== bvid || !response.data?.pages?.length)) {
           throw new Error("视频资料不完整");

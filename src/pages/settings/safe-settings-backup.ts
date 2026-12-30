@@ -1,4 +1,4 @@
-import { validTaskbarLayout, validTaskbarWidth, type TaskbarLayout } from "@shared/taskbar-layout";
+import { validTaskbarMotion, type TaskbarMotion, validTaskbarLayout, validTaskbarWidth, type TaskbarLayout } from "@shared/taskbar-layout";
 
 type Rule = (value: unknown) => boolean;
 const oneOf = (...values: unknown[]): Rule => value => values.includes(value);
@@ -27,6 +27,7 @@ export type CapsuleBackup = Partial<{
   background: string; foreground: string; opacity: number; fontSize: number;
   width: number; material: "transparent" | "translucent" | "solid"; taskbarColour: string;
   taskbarLayout: TaskbarLayout;
+  taskbarMotion: TaskbarMotion;
   taskbarWidth: number;
   taskbarCoverTint: boolean;
   taskbarFontSize: 12 | 13 | 14; taskbarSpectrum: boolean;
@@ -39,6 +40,7 @@ const capsuleRules: Record<string, Rule> = {
   width: value => typeof value === "number" && Number.isInteger(value) && value >= 340 && value <= 900,
   material: oneOf("transparent", "translucent", "solid"),
   taskbarLayout: validTaskbarLayout,
+  taskbarMotion: validTaskbarMotion,
   taskbarWidth: validTaskbarWidth,
   taskbarCoverTint: value => typeof value === "boolean",
   taskbarFontSize: oneOf(12, 13, 14),

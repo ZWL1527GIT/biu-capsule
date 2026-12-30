@@ -4,7 +4,7 @@ import { Image as HeroImage, type ImageProps } from "@heroui/react";
 import { RiFileImageLine } from "@remixicon/react";
 import { twMerge } from "tailwind-merge";
 
-import { formatUrlProtocol } from "@/common/utils/url";
+import { formatImageUrl } from "@/common/utils/url";
 
 interface Props extends ImageProps {
   params?: string;
@@ -13,11 +13,7 @@ interface Props extends ImageProps {
 
 const Image = ({ params, width, height, src, className, emptyPlaceholder, ...rest }: Props) => {
   const [isError, setIsError] = useState(false);
-  const formatSrc = formatUrlProtocol(src);
-  const finalSrc =
-    params && formatSrc && formatSrc.includes("/bfs/") && !formatSrc.includes("@")
-      ? `${formatSrc}@${params}`
-      : formatSrc;
+  const finalSrc = formatImageUrl(src, params);
 
   if (!src || isError) {
     return (

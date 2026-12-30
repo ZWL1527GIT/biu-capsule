@@ -1,0 +1,163 @@
+.lyric-wheel {
+  --step: 37px;
+  --wheel-radius: 115px;
+  --arc: 19deg;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: var(--wheel-perspective, 540px);
+  text-align: center;
+  mask-image: linear-gradient(transparent, black 16%, black 84%, transparent);
+}
+/* The reflection stays at the front of the cylinder while rows pass through it. */
+.lyric-wheel::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: calc(var(--step) * 1.65);
+  background:
+    radial-gradient(ellipse 56% 48%, color-mix(in srgb, var(--stage-light) 12%, transparent), transparent),
+    radial-gradient(ellipse 72% 110% at 50% -65%, transparent 59%,
+      color-mix(in srgb, var(--stage-light) 6%, transparent) 61%, transparent 72%);
+  mask-image: linear-gradient(90deg, transparent, black 28% 72%, transparent);
+}
+.lyric-wheel[data-waiting="true"]::before { opacity: .28; }
+.lyric-wheel[data-dual-track]::before { height: calc(var(--step) * 1.95); }
+.lyric-wheel > button {
+  position: absolute;
+  display: block;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  cursor: pointer;
+  transform: translateY(calc(-50% + var(--offset) * var(--step))) scale(var(--scale, .8));
+}
+.lyric-wheel > button:disabled { cursor: default; }
+.lyric-wheel [data-distance="-3"] { --offset: -3; }
+.lyric-wheel [data-distance="-2"] { --offset: -2; }
+.lyric-wheel [data-distance="-1"] { --offset: -1; }
+.lyric-wheel [data-distance="0"] { --offset: 0; --scale: 1; z-index: 1; }
+.lyric-wheel [data-distance="1"] { --offset: 1; }
+.lyric-wheel [data-distance="2"] { --offset: 2; }
+.lyric-wheel [data-distance="3"] { --offset: 3; }
+.lyric-wheel [data-distance$="2"] { --scale: .72; opacity: .72; }
+.lyric-wheel > button[data-distance]:enabled:is(:hover, :focus-visible) { opacity: 1; }
+.lyric-wheel [aria-hidden="true"][data-distance] { opacity: 0; pointer-events: none; }
+.wheel-neighbor {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+/* Put the return control outside the masked cylinder. Reserve the upper
+   edge for it so a long neighboring lyric cannot sit under the button. */
+.lyric-wheel[data-browsing] [data-distance="-2"] { visibility: hidden; }
+.lyric-wheel[data-browsing] [data-distance="0"] > .wheel-neighbor { font-weight: 600; }
+.focus-wheel .wheel-follow,
+.taskbar-panel .panel-stage button.wheel-follow {
+  position: absolute;
+  z-index: 2;
+  inset: 3px auto auto 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 25px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--stage-light) 22%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper, #101826) 90%, var(--stage-light));
+  color: var(--ink, white);
+  font: 500 12px/1.25 "Microsoft YaHei UI", system-ui, sans-serif;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.wheel-follow time { color: var(--stage-light); font-variant-numeric: tabular-nums; }
+@container focus-wheel (height >= 215px) {
+  .focus-wheel [data-browsing] [data-distance="0"] > .wheel-neighbor {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container focus-wheel (115px <= height < 215px) {
+  .focus-wheel .lyric-wheel[data-browsing] [data-distance="-1"] { visibility: hidden; }
+}
+@container focus-wheel (height < 115px) {
+  .focus-wheel .lyric-wheel[data-browsing] { width: calc(100% - 72px); margin-left: 72px; }
+  .focus-wheel .wheel-follow {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 40px;
+    padding: 0 5px;
+    top: calc(50% - 20px);
+    font-size: 11px;
+  }
+}
+@container panel-stage (height < 180px) {
+  .panel-stage .lyric-wheel[data-browsing] [data-distance="-1"] { visibility: hidden; }
+}
+/* The row is centered at half its own height. Ease the secondary track's
+   height with the turn so the original's baseline doesn't jump on entry. */
+.wheel-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.wheel-secondary-clip { min-height: 0; overflow: hidden; }
+.lyric-wheel [data-distance="0"] > .wheel-secondary {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Short cache reads should not flash a loading message between two tracks. */
+  :is([data-motion="depth"], [data-motion="soft"]) .lyric-loading {
+    animation: lyric-loading-in 110ms 150ms ease-out backwards;
+  }
+  :is([data-motion="depth"], [data-motion="soft"]) .lyric-wheel {
+    transition: opacity 165ms ease-out;
+    @starting-style { opacity: .4; }
+  }
+  [data-motion="depth"] .lyric-wheel > button,
+  [data-motion="soft"] .lyric-wheel > button {
+    --turn: var(--row-duration, 405ms);
+    --fade: min(210ms, var(--turn));
+    transition: transform var(--turn) var(--turn-ease, cubic-bezier(.19,.8,.24,1)),
+      opacity var(--fade) ease, color var(--fade) ease, filter var(--fade) ease, visibility var(--fade) linear;
+  }
+  [data-motion="depth"] .lyric-wheel::before {
+    transition: opacity 240ms ease-out;
+  }
+  /* Only soften distant rows on a large stage. Compact text stays sharp. */
+  @container focus-wheel (height >= 320px) and (width >= 480px) {
+    .focus-mode[data-static="false"] .lyric-wheel > button[data-distance$="2"]:not(:hover, :focus-visible) {
+      filter: blur(clamp(.35px, .11cqh, .9px));
+    }
+  }
+  [data-motion="depth"] .lyric-wheel > button {
+    transform: translateY(-50%) translateZ(calc(-1 * var(--wheel-radius)))
+      rotateX(calc(-1 * var(--offset) * var(--arc))) translateZ(var(--wheel-radius)) scale(var(--scale, .82));
+  }
+  [data-motion="soft"] .lyric-wheel > button {
+    --turn: min(185ms, var(--row-duration, 405ms));
+    --turn-ease: ease-out;
+    --fade: min(160ms, var(--turn));
+  }
+  :is([data-motion="depth"], [data-motion="soft"]) .lyric-wheel:not([data-jump="true"]) .wheel-secondary {
+    transition: grid-template-rows var(--turn) var(--turn-ease, cubic-bezier(.19,.8,.24,1)),
+      opacity min(105ms, calc(var(--turn) * .4)) ease-out;
+  }
+  :is([data-motion="depth"], [data-motion="soft"]) .lyric-wheel:not([data-jump="true"]) [data-distance="0"] > .wheel-secondary {
+    transition-duration: var(--turn), min(185ms, calc(var(--turn) * .65));
+    transition-delay: 0ms, min(65ms, calc(var(--turn) * .2));
+  }
+  .lyric-wheel[data-jump="true"] > button[data-distance] { transition: none; }
+}
+@keyframes lyric-loading-in { from { opacity: 0; } }

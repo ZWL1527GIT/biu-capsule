@@ -5,19 +5,18 @@ import { RiPlayFill, RiTBoxLine } from "@remixicon/react";
 import clsx from "classnames";
 import { debounce } from "es-toolkit";
 
-import type { WebPlayerParams } from "@/service/web-player";
-
 import { usePlayList } from "@/store/play-list";
 import { usePlayProgress } from "@/store/play-progress";
 import { StoreNameMap } from "@shared/store";
 
 import { notifyLyricsChanged, useLyricChanges } from "../current-lyric/changes";
+import { readLyricPreferences } from "../current-lyric/preferences";
 import IconButton from "../icon-button";
 import LyricsSearchModal from "../lyrics-search-modal";
 import FontSizeControl from "./font-size-control";
-import { getLyricsByBili } from "./get-lyrics";
+import { loadLyricLines } from "./get-lyrics";
 import OffsetControl from "./offset-control";
-import { parseTimedLyrics, type TimedLyricLine } from "../timed-lyrics-3d/timing";
+import { cueIndexAt, parseTimedLyrics, type TimedLyricLine } from "../timed-lyrics-3d/timing";
 
 type LyricLine = TimedLyricLine;
 
@@ -36,9 +35,11 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
   const playId = usePlayList(s => s.playId);
   const cid = usePlayList(s => s.getPlayItem?.()?.cid);
   const bvid = usePlayList(s => s.getPlayItem?.()?.bvid);
+  const aid = usePlayList(s => s.getPlayItem?.()?.aid);
   const cacheRevision = useLyricChanges(bvid, cid);
+  const source = useRef<{ entry?: MusicLyrics; lines: Promise<LyricLine[]> } | undefined>(undefined);
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
-  const [translatedLyrics, setTranslatedLyrics] = useState<LyricLine[]>([]);
+  const [translationText, setTranslationText] = useState<string>();
   const [offset, setOffset] = useState<number>(DEFAULT_OFFSET);
   const [fontSize, setFontSize] = useState<number>(DEFAULT_FONT_SIZE);
   const [isLoading, setIsLoading] = useState(false);
@@ -46,7 +47,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
   const [retry, setRetry] = useState(0);
   const [following, setFollowing] = useState(true);
   const { currentTime } = usePlayProgress();
-  const currentMs = currentTime * 1000 + offset;
+  const currentMs = Math.round(currentTime * 1000) + offset;
 
   const {
     isOpen: isSearchOpen,
@@ -55,88 +56,50 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
     onOpenChange: setIsSearchOpen,
   } = useDisclosure();
 
-  const parseLrc = parseTimedLyrics;
-
-  const tryLoadCachedLyrics = useCallback(async () => {
-    const playItem = usePlayList.getState().getPlayItem();
-    if (!playItem?.bvid || !playItem?.cid) return null;
-
-    const store = await window.electron.getStore(StoreNameMap.LyricsCache);
-    if (!store || typeof store !== "object") return null;
-
-    return store[`${playItem.bvid}-${playItem.cid}`] ?? null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playId]);
-
+  // Preference broadcasts include this window's own saves. Only a new track or
+  // an explicit retry should clear the reader and resume automatic scrolling.
   useEffect(() => {
-    let canceled = false;
+    source.current = undefined;
     setOffset(DEFAULT_OFFSET);
     setFontSize(DEFAULT_FONT_SIZE);
     setFollowing(true);
     setLoadFailed(false);
     setLyrics([]);
-    setTranslatedLyrics([]);
+    setTranslationText(undefined);
+  }, [playId, bvid, aid, cid, retry]);
 
-    const playItem = usePlayList.getState().getPlayItem();
+  useEffect(() => {
+    const cidAsNumber = Number(cid);
+    if (!Number.isFinite(cidAsNumber) || cidAsNumber <= 0) {
+      setIsLoading(false);
+      return;
+    }
+    let canceled = false;
+
     const fetchLyrics = async () => {
-      if (!playItem?.cid) {
-        setLyrics([]);
-        setTranslatedLyrics([]);
-        setIsLoading(false);
-        return;
-      }
-
-      const cidAsNumber = Number(playItem.cid);
-      if (!Number.isFinite(cidAsNumber) || cidAsNumber <= 0) {
-        setLyrics([]);
-        setTranslatedLyrics([]);
-        setIsLoading(false);
-        return;
-      }
-
       setIsLoading(true);
-
+      setLoadFailed(false);
       try {
-        const cached = await tryLoadCachedLyrics().catch(() => null);
+        const previous = source.current;
+        const store = bvid ? await window.electron.getStore(StoreNameMap.LyricsCache).catch(() => null) : undefined;
         if (canceled) return;
-
-        if (cached) {
-          setOffset(typeof cached.offset === "number" ? cached.offset : DEFAULT_OFFSET);
-          setFontSize(typeof cached.fontSize === "number" ? cached.fontSize : DEFAULT_FONT_SIZE);
-          const cachedLines = parseLrc(cached.lyrics);
-          if (cachedLines.length) {
-            setLyrics(cachedLines);
-            setTranslatedLyrics(parseLrc(cached.tLyrics));
-            return;
-          }
-        }
-
-        const params: WebPlayerParams = { cid: cidAsNumber };
-
-        if (playItem.bvid) params.bvid = playItem.bvid;
-
-        const aidAsNumber = playItem.aid ? Number(playItem.aid) : undefined;
-        if (aidAsNumber && !Number.isNaN(aidAsNumber)) {
-          params.aid = aidAsNumber;
-        }
-
-        const body = await getLyricsByBili(params);
-
+        const entry = store === null ? previous?.entry : store?.[`${bvid}-${cid}`];
+        const lines = previous && previous.entry?.lyrics === entry?.lyrics
+          ? previous.lines
+          : loadLyricLines(cidAsNumber, bvid, aid, entry?.lyrics);
+        source.current = { entry, lines };
+        const body = await lines;
         if (canceled) return;
-
-        if (!body?.length) {
-          setLyrics([]);
-          setTranslatedLyrics([]);
-          return;
-        }
-
+        setOffset(readLyricPreferences(entry).offset);
+        setFontSize(typeof entry?.fontSize === "number" ? entry.fontSize : DEFAULT_FONT_SIZE);
         setLyrics(body);
-        setTranslatedLyrics([]);
+        setTranslationText(entry?.tLyrics);
       } catch {
         if (canceled) return;
+        source.current = undefined;
         setLoadFailed(true);
         setLyrics([]);
-        setTranslatedLyrics([]);
+        setTranslationText(undefined);
       } finally {
         if (!canceled) {
           setIsLoading(false);
@@ -149,24 +112,19 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
     return () => {
       canceled = true;
     };
-  }, [parseLrc, playId, bvid, cid, cacheRevision, tryLoadCachedLyrics, retry]);
+  }, [playId, bvid, aid, cid, cacheRevision, retry]);
 
   const translationMap = useMemo(() => {
-    if (!translatedLyrics?.length) return new Map<number, string>();
     const map = new Map<number, string>();
-    translatedLyrics.forEach(item => {
-      map.set(item.time, item.text);
-    });
-    return map;
-  }, [translatedLyrics]);
-
-  const activeIndex = useMemo(() => {
-    if (!lyrics.length) return -1;
-    for (let i = lyrics.length - 1; i >= 0; i -= 1) {
-      if (currentMs >= lyrics[i].time) return i;
+    for (const item of parseTimedLyrics(translationText)) {
+      if (!map.has(item.time)) map.set(item.time, item.text);
     }
-    return 0;
-  }, [currentMs, lyrics]);
+    return map;
+  }, [translationText]);
+
+  const activeIndex = cueIndexAt(lyrics, currentMs);
+  // Position the first line during the intro without marking it as playing.
+  const centeredIndex = lyrics.length ? Math.max(0, activeIndex) : -1;
 
   const persistLyricsCache = useMemo(
     () =>
@@ -222,14 +180,14 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
 
   const updateCenterPadding = useCallback(() => {
     if (!following) return;
-    if (activeIndex < 0) {
+    if (centeredIndex < 0) {
       setCenterPadding(0);
       return;
     }
 
     const measure = () => {
       const containerHeight = containerRef.current?.clientHeight ?? 0;
-      const lineHeight = lineRefs.current[activeIndex]?.clientHeight ?? 0;
+      const lineHeight = lineRefs.current[centeredIndex]?.clientHeight ?? 0;
       if (containerHeight > 0 && lineHeight > 0) {
         const padding = Math.max(0, containerHeight / 2 - lineHeight / 2);
         setCenterPadding(padding);
@@ -247,18 +205,18 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
         void measure();
       });
     }
-  }, [activeIndex, following]);
+  }, [centeredIndex, following]);
 
   const handleLyricsAdopted = useCallback(
     (nextLyrics?: string, nextTLyrics?: string) => {
       onCloseSearch();
       setFollowing(true);
       if (nextLyrics) {
-        setLyrics(parseLrc(nextLyrics));
-        setTranslatedLyrics(nextTLyrics ? parseLrc(nextTLyrics) : []);
+        setLyrics(parseTimedLyrics(nextLyrics));
+        setTranslationText(nextTLyrics);
       }
     },
-    [onCloseSearch, parseLrc],
+    [onCloseSearch],
   );
 
   useEffect(() => {
@@ -270,7 +228,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
 
   useEffect(() => {
     updateCenterPadding();
-  }, [updateCenterPadding, fontSize, lyrics.length]);
+  }, [updateCenterPadding, fontSize, lyrics, translationMap]);
 
   useEffect(() => {
     return () => {
@@ -279,7 +237,7 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
         rafIdRef.current = null;
       }
     };
-  }, [activeIndex, following]);
+  }, [centeredIndex, following]);
 
   useEffect(() => {
     const handleResize = () => updateCenterPadding();
@@ -290,15 +248,15 @@ const Lyrics = ({ color, centered, showControls }: { color?: string; centered?: 
   useEffect(() => {
     const wrapper = containerRef.current;
 
-    if (!following || activeIndex < 0) return;
+    if (!following || centeredIndex < 0) return;
 
-    const el = lineRefs.current[activeIndex];
+    const el = lineRefs.current[centeredIndex];
     if (el && wrapper) {
       const top = el.offsetTop - wrapper.clientHeight / 2 + el.clientHeight / 2;
       const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       wrapper.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "instant" : "smooth" });
     }
-  }, [activeIndex, centerPadding, following]);
+  }, [centeredIndex, centerPadding, following, fontSize, lyrics, translationMap]);
 
   const pauseFollowing = () => {
     if (!lyrics.length || !following) return;

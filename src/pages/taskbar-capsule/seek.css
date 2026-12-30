@@ -1,0 +1,99 @@
+.capsule-seek-track {
+  min-width: 0;
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-items: center;
+  height: 100%;
+}
+.capsule-seek-track input {
+  display: block;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  touch-action: none;
+}
+.capsule-seek-track input:disabled { cursor: default; opacity: .48; }
+.capsule-seek-track input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--elapsed), var(--line) var(--elapsed));
+}
+.capsule-seek-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -3px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.seek-hint {
+  position: absolute;
+  pointer-events: none;
+  bottom: calc(50% + 7px);
+  left: clamp(29px, var(--preview), 100% - 29px);
+  transform: translateX(-50%);
+  border-radius: 6px;
+  padding: 2px 6px;
+  color: var(--paper, #15202b);
+  background: var(--accent);
+  font: 600 11px/15px "Segoe UI Variable Text", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  z-index: 5;
+}
+@property --biu-playhead {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+.inline-scrub {
+  --line: color-mix(in srgb, var(--ink) 17%, transparent);
+  position: absolute;
+  inset: auto 18px 0 var(--copy-left);
+  height: 8px;
+  z-index: 3;
+}
+.inline-scrub::before {
+  --biu-playhead: var(--elapsed, var(--inline-play-progress));
+  content: "";
+  position: absolute;
+  top: 3px;
+  width: 100%;
+  height: 1px;
+  border-radius: 3px;
+  opacity: .82;
+  background: linear-gradient(to right, var(--accent) var(--biu-playhead), var(--line) var(--biu-playhead));
+}
+.inline-scrub:is(:hover, :focus-within)::before { height: 2px; opacity: 1; }
+.inline-scrub::after {
+  content: "";
+  position: absolute;
+  left: clamp(0px, var(--elapsed, var(--inline-play-progress)), 100%);
+  top: 4px;
+  translate: -50% -50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.inline-scrub:has(input):is(:hover, :focus-within)::after { opacity: 1; }
+.inline-scrub input { opacity: 0; }
+.taskbar-inline-lyric[data-system-dark="false"] .seek-hint { color: white; }
+.taskbar-inline-lyric:has(.seek-hint) :is(.taskbar-inline-copy, .taskbar-inline-spectrum, .taskbar-inline-controls) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inline-scrub::before, .inline-scrub::after { transition: height .14s, opacity .14s; }
+  .taskbar-inline-lyric[data-playing="true"] .inline-scrub:not(:hover, :active)::before {
+    transition: --biu-playhead 160ms linear, height .14s, opacity .14s;
+  }
+  .seek-hint { animation: hint-in .12s ease-out; }
+}
+@keyframes hint-in { from { opacity: 0; } }

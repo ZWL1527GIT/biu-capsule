@@ -1,33 +1,45 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { extractDominantColorFromImage, type Rgb } from "@/common/utils/cover-color";
+import { useLayoutEffect, useState, type CSSProperties } from "react";
+import type { TaskbarMotion } from "@shared/taskbar-layout";
+import { cachedCoverSample, getCoverSample } from "@/common/utils/cover-color";
 import { formatUrlProtocol } from "@/common/utils/url";
 
-// Keep the hue, but use separate lightness levels for the two system themes.
-function hueOf({ r, g, b }: Rgb) {
-  const max = Math.max(r, g, b);
-  const range = max - Math.min(r, g, b);
-  if (range < 12) return;
-  const sector = max === r ? (g - b) / range : max === g ? 2 + (b - r) / range : 4 + (r - g) / range;
-  return Math.round((sector + 6) * 60) % 360;
-}
-
-export function useCoverHue(cover: string | undefined, enabled: boolean) {
+export function useCoverHue(cover: string | undefined, enabled: boolean, motion: TaskbarMotion) {
   const src = enabled ? formatUrlProtocol(cover) : undefined;
-  const [sample, setSample] = useState<{ src: string; hue?: number }>();
-  useEffect(() => {
-    if (!src || !/^https?:\/\//i.test(src)) return;
+  const blend = motion !== "still";
+  const [hue, setHue] = useState<number>();
+  useLayoutEffect(() => {
+    if (!src || !/^https?:\/\//i.test(src)) {
+      setHue(undefined);
+      return;
+    }
+    // Return trips to recently played tracks should paint with the right color immediately.
+    const cached = cachedCoverSample(src);
+    if (cached) {
+      setHue(cached.hue);
+      return;
+    }
+
+    // Blend directly from the last accent for fast loads. A slow or failed image
+    // must not leave the previous track's color on screen indefinitely.
+    if (!blend) setHue(undefined);
     let stale = false;
+    const fallback = blend ? window.setTimeout(() => setHue(undefined), 420) : undefined;
+    const finish = (next: number | undefined) => {
+      if (stale) return;
+      window.clearTimeout(fallback);
+      setHue(next);
+    };
     // Let rapid track changes settle before decoding an image.
     const timer = window.setTimeout(() => {
-      void extractDominantColorFromImage(src).then(rgb => {
-        if (!stale) setSample({ src, hue: hueOf(rgb) });
-      }).catch(() => {
-        if (!stale) setSample(undefined);
-      });
+      void getCoverSample(src).then(sample => finish(sample.hue)).catch(() => finish(undefined));
     }, 120);
-    return () => { stale = true; window.clearTimeout(timer); };
-  }, [src]);
-  return src && sample?.src === src ? sample.hue : undefined;
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+      window.clearTimeout(fallback);
+    };
+  }, [src, blend]);
+  return hue;
 }
 
 export function coverAccent(hue?: number): CSSProperties {

@@ -14,6 +14,7 @@ import MenuSettings from "./menu-settings";
 import ProxySettings from "./proxy-settings";
 import ShortcutSettingsPage from "./shortcut-settings";
 import { SystemSettingsTab } from "./system-settings";
+import "./settings.css";
 
 const useSystemSettingsForm = () => {
   const [appVersion, setAppVersion] = useState<string>("");
@@ -120,13 +121,15 @@ const useSystemSettingsForm = () => {
 
 const SettingsPage = () => {
   const system = useSystemSettingsForm();
+  const [activeTab, setActiveTab] = useState("system");
 
   return (
-    <ScrollContainer enableBackToTop className="h-full w-full">
-      <div className="m-auto mb-6 max-w-[900px] px-8 py-4">
-        <div className="space-y-6">
+    <ScrollContainer enableBackToTop resetOnChange={activeTab} className="settings-page h-full w-full">
+      <div className="settings-page-content">
+        <div className="settings-page-layout">
           <h1>设置</h1>
-          <Tabs aria-label="设置选项" classNames={{ panel: "px-1 py-0", cursor: "rounded-medium" }}>
+          <Tabs aria-label="设置选项" variant="underlined" disableAnimation selectedKey={activeTab} onSelectionChange={key => setActiveTab(String(key))}
+            classNames={{ base: "settings-navigation", panel: "settings-tab-panel", tabList: "settings-main-tabs", tab: "settings-main-tab", cursor: "settings-tab-cursor hidden" }}>
             <Tab key="system" title="常规设置">
               <SystemSettingsTab {...system} />
             </Tab>

@@ -6,7 +6,13 @@ import { usePlayState } from "@/pages/mini-player/play-state";
 import { usePlayProgress } from "@/store/play-progress";
 
 vi.mock("@/store/play-list", () => ({ usePlayList: vi.fn() }));
-vi.mock("@/components/lyrics/get-lyrics", () => ({ getLyricsByBili: vi.fn() }));
+const lyricService = vi.hoisted(() => ({ request: vi.fn(async (..._args: any[]): Promise<any> => []), bodies: new Map<string, any>(), seq: 0 }));
+vi.mock("@/service/web-player", () => ({ getWebPlayerInfo: vi.fn(async (params: any) => {
+ const rows = await lyricService.request(params); const url = 'https://fixture.invalid/subtitle-' + (++lyricService.seq);
+ lyricService.bodies.set(url, { body: (rows ?? []).map((row: any) => ({ from: row.time / 1000, content: row.text })) });
+ return { code: 0, data: { subtitle: { subtitles: [{ subtitle_url: url }] } } };
+}) }));
+vi.mock("@/service/ai-lyrics", () => ({ getLyric: vi.fn(async (url: string) => lyricService.bodies.get(url)) }));
 vi.mock("@/pages/mini-player/use-companion-sync", () => ({ sendCompanionCommand: vi.fn() }));
 
 let host: HTMLDivElement;
@@ -51,13 +57,13 @@ it("uses cached enhanced LRC metadata and latency offset through the real capsul
 });
 
 import {SyncedLyric} from '@/components/current-lyric';
-import {getLyricsByBili} from '@/components/lyrics/get-lyrics';
+
 it('shows failure then recovers on retry revision across lyric surfaces',async()=>{
  (window as any).electron={getStore:vi.fn().mockRejectedValue(new Error('cache'))};
- vi.mocked(getLyricsByBili).mockRejectedValueOnce(new Error('network'));
+ lyricService.request.mockRejectedValueOnce(new Error('network'));
  await act(async()=>root.render(<SyncedLyric bvid="BV1" cid="1199" variant="taskbar"/>));
  expect(host.textContent).toContain('歌词加载失败');
- vi.mocked(getLyricsByBili).mockResolvedValue([{time:0,text:'Recovered subtitle'}]);
+ lyricService.request.mockResolvedValue([{time:0,text:'Recovered subtitle'}]);
  await act(async()=>root.render(<SyncedLyric bvid="BV1" cid="1199" variant="taskbar" revision={1}/>));
- expect(getLyricsByBili).toHaveBeenLastCalledWith({bvid:'BV1',cid:1199});expect(host.textContent).toContain('Recovered subtitle');
+ expect(lyricService.request).toHaveBeenLastCalledWith({bvid:'BV1',cid:1199});expect(host.textContent).toContain('Recovered subtitle');
 });

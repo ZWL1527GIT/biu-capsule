@@ -20,8 +20,8 @@ const ColorItem = ({
   presets?: string[];
 }) => {
   return (
-    <ColorPicker value={value} onChange={onChange} presets={presets}>
-      <Card as="div" isPressable radius="md" shadow="sm" className="border-default w-[100px] border">
+    <ColorPicker value={value} onChange={onChange} presets={presets} popoverClassName="settings-popover">
+      <Card as="div" isPressable radius="md" shadow="sm" className="settings-color-card w-[100px] border">
         <CardBody
           className="border-default h-[40px] items-center border-b p-0"
           style={{ backgroundColor: value || presets?.[0] }}
@@ -38,7 +38,7 @@ const ColorSettings = ({ control }: { control: Control<AppSettings> }) => {
   const { theme } = useTheme();
 
   return (
-    <div className="flex w-full justify-end gap-3">
+    <div className="settings-color-options flex justify-end gap-3">
       <Controller
         control={control}
         name="backgroundColor"

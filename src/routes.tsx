@@ -20,7 +20,8 @@ import UserProfile from "./pages/user-profile";
 import Folder from "./pages/video-collection";
 
 function SyncedTaskbarCapsule() {
-  useCompanionSync();
+  const inline = new URLSearchParams(window.location.search).get("inline") === "1";
+  useCompanionSync({ deferWhenHidden: inline });
   return <TaskbarCapsule />;
 }
 

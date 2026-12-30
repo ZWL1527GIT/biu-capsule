@@ -12,6 +12,7 @@ export type MiniPlayerCommandFromMini = "init" | "seek" | "togglePlayMode" | "ne
 export interface MiniPlayerMainStateSnapshot {
   isSingle: boolean;
   isPlaying: boolean;
+  rate?: number;
   title?: string;
   artist?: string;
   cover?: string;
@@ -53,7 +54,7 @@ export function createBroadcastChannel() {
 }
 
 function getMainStateSnapshot(): MiniPlayerMainStateSnapshot {
-  const { list, isPlaying, playMode, duration, playId, getPlayItem, volume, isMuted } = usePlayList.getState();
+  const { list, isPlaying, rate, playMode, duration, playId, getPlayItem, volume, isMuted } = usePlayList.getState();
   const currentTime = usePlayProgress.getState().currentTime;
   const playItem = getPlayItem();
 
@@ -65,6 +66,7 @@ function getMainStateSnapshot(): MiniPlayerMainStateSnapshot {
     playId,
     lyricTrack: playItem?.cid ? { bvid: playItem.bvid, aid: playItem.aid, cid: playItem.cid } : undefined,
     isPlaying,
+    rate,
     currentTime: Number(currentTime ?? 0),
     volume,
     isMuted,
@@ -94,8 +96,13 @@ function handleMessageFromMini(message: MiniPlayerMessageFromMini, channel: Broa
     }
     case "seek": {
       const t = data.state?.currentTime;
+      const player = usePlayList.getState();
+      if (data.state?.playId !== undefined && data.state.playId !== player.playId) break;
+      // A part can change after the companion has sent its command. Older
+      // companions omit cid, while null denotes a track with no lyric source.
+      if (data.state?.cid !== undefined && data.state.cid !== (player.getPlayItem()?.cid || null)) break;
       if (typeof t === "number" && Number.isFinite(t)) {
-        usePlayList.getState().seek(t);
+        player.seek(Math.max(0, player.duration ? Math.min(player.duration, t) : t));
       }
       break;
     }
@@ -158,6 +165,7 @@ export function startMiniPlayerMainSync() {
           list: state.list,
           playId: state.playId,
           isPlaying: state.isPlaying,
+          rate: state.rate,
           playMode: state.playMode,
           duration: state.duration,
           volume: state.volume,
@@ -167,6 +175,7 @@ export function startMiniPlayerMainSync() {
           list: prevState.list,
           playId: prevState.playId,
           isPlaying: prevState.isPlaying,
+          rate: prevState.rate,
           playMode: prevState.playMode,
           duration: prevState.duration,
           volume: prevState.volume,

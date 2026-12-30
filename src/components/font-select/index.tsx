@@ -8,9 +8,10 @@ export interface FontSelectProps {
   value?: string;
   onChange: (value: string) => void;
   className?: string;
+  popoverClassName?: string;
 }
 
-export default function FontSelect({ value = defaultAppSettings.fontFamily, onChange, className }: FontSelectProps) {
+export default function FontSelect({ value = defaultAppSettings.fontFamily, onChange, className, popoverClassName }: FontSelectProps) {
   const [fonts, setFonts] = useState<Partial<IFontInfo>[]>([]);
 
   const getFonts = async () => {
@@ -34,6 +35,7 @@ export default function FontSelect({ value = defaultAppSettings.fontFamily, onCh
       }}
       defaultItems={fonts}
       className={className}
+      popoverProps={{ className: popoverClassName }}
       listboxProps={{
         color: "primary",
         hideSelectedIcon: true,

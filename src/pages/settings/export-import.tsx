@@ -18,7 +18,7 @@ export default function ImportExport() {
       setError("");
       const width = await window.electron.capsuleBackupWidth();
       const data = exportSettings(getSettings(), {
-        ...appearance, fontSize, width, material, taskbarColour: colour, taskbarLayout: options.layout,
+        ...appearance, fontSize, width, material, taskbarColour: colour, taskbarLayout: options.layout, taskbarMotion: options.motion,
         taskbarWidth: options.width, taskbarCoverTint: options.coverTint,
         taskbarFontSize: options.size, taskbarSpectrum: options.spectrum,
       });
@@ -57,6 +57,7 @@ export default function ImportExport() {
         const taskbar: Partial<typeof options> = {};
         if (capsule.taskbarLayout !== undefined) taskbar.layout = capsule.taskbarLayout;
         if (capsule.taskbarCoverTint !== undefined) taskbar.coverTint = capsule.taskbarCoverTint;
+        if (capsule.taskbarMotion !== undefined) taskbar.motion = capsule.taskbarMotion;
         if (capsule.taskbarWidth !== undefined) taskbar.width = capsule.taskbarWidth;
         if (capsule.taskbarFontSize !== undefined) taskbar.size = capsule.taskbarFontSize;
         if (capsule.taskbarSpectrum !== undefined) taskbar.spectrum = capsule.taskbarSpectrum;
@@ -73,14 +74,18 @@ export default function ImportExport() {
   return <section aria-label="配置导入导出" className="space-y-2">
     <p>备份基础显示偏好、浮动胶囊配色/透明度/字号/宽度及任务栏歌词外观。不会改变任务栏开关、鼠标穿透、窗口位置，也不包含登录、代理、设备、路径或歌单。</p>
     <input ref={input} type="file" accept=".json,application/json" hidden onChange={read} />
-    <Button size="sm" isDisabled={busy} onPress={save}>导出安全配置</Button>{" "}
-    <Button size="sm" isDisabled={busy} onPress={() => input.current?.click()}>导入配置</Button>
+    <div className="settings-actions">
+      <Button className="settings-button" size="sm" isDisabled={busy} onPress={save}>导出安全配置</Button>
+      <Button className="settings-button" size="sm" isDisabled={busy} onPress={() => input.current?.click()}>导入配置</Button>
+    </div>
     {error && <p role="alert">{error}</p>}
     {pending && <div role="region" aria-label="配置导入预览">
       <p>仅替换以下设置，其他设置不变：</p>
       <pre className="whitespace-pre-wrap">{JSON.stringify(pending, null, 2)}</pre>
-      <Button isDisabled={busy} onPress={apply}>确认应用配置</Button>
-      <Button isDisabled={busy} onPress={() => setPending(null)}>取消</Button>
+      <div className="settings-actions">
+        <Button className="settings-button" isDisabled={busy} onPress={apply}>确认应用配置</Button>
+        <Button className="settings-button" isDisabled={busy} onPress={() => setPending(null)}>取消</Button>
+      </div>
     </div>}
   </section>;
 }

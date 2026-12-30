@@ -1,0 +1,125 @@
+.settings-page,
+.settings-popover {
+  --settings-bg: hsl(var(--heroui-background));
+  --settings-surface: hsl(var(--heroui-content1));
+  --settings-raised: hsl(var(--heroui-default-100));
+  --settings-stage: hsl(var(--heroui-content2));
+  --settings-line: hsl(var(--heroui-divider) / var(--heroui-divider-opacity, .15));
+  --settings-text: hsl(var(--heroui-content1-foreground));
+  --settings-muted: hsl(var(--heroui-default-500));
+  --settings-placeholder: hsl(var(--heroui-default-400));
+  --settings-accent: hsl(var(--heroui-primary));
+  --settings-accent-ink: hsl(var(--heroui-primary-foreground));
+  --settings-shadow: var(--heroui-box-shadow-medium, none);
+  color: var(--settings-text);
+}
+
+.settings-page { container: settings-page / inline-size; background: var(--settings-bg); color: hsl(var(--heroui-foreground)); }
+.settings-page-content { width: 100%; max-width: 1240px; margin: 0 auto; padding: 32px 32px 80px; }
+.settings-page-layout { display: flex; flex-direction: column; min-width: 0; gap: 24px; }
+.settings-page h1 { margin: 0; font-family: "Noto Serif SC", "Songti SC", Georgia, serif; font-size: 36px; font-weight: 600; line-height: 1.2; }
+.settings-navigation { width: 100%; min-width: 0; }
+.settings-page .settings-main-tabs { width: 100%; max-width: 100%; padding: 0; gap: 28px; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--settings-line); border-radius: 0; background: transparent; scrollbar-width: none; }
+.settings-page .settings-main-tabs::-webkit-scrollbar { display: none; }
+.settings-page .settings-main-tab { position: relative; flex: 0 0 auto; width: auto; height: 44px; padding: 0 0 12px; color: var(--settings-muted); white-space: nowrap; }
+.settings-page .settings-main-tab [data-slot="tabContent"] { color: inherit; }
+.settings-page .settings-main-tab[aria-selected="true"] { color: hsl(var(--heroui-foreground)); }
+.settings-page .settings-tab-cursor { display: none; }
+.settings-page .settings-main-tab[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: var(--settings-accent); }
+.settings-page .settings-tab-panel { width: 100%; min-width: 0; padding: 8px 0 0; }
+
+.settings-sections { display: flex; flex-direction: column; align-items: stretch; width: 100%; gap: 24px; }
+.settings-panel { width: 100%; min-width: 0; padding: 32px; border: 1px solid var(--settings-line); border-radius: 20px; background: var(--settings-surface); color: var(--settings-text); animation: settings-rise 360ms cubic-bezier(.22, 1, .36, 1) both; }
+.settings-panel h2 { margin: 0; font-family: "Noto Serif SC", "Songti SC", Georgia, serif; font-size: 24px; font-weight: 600; line-height: 1.3; }
+.settings-description { margin: 8px 0 0; color: var(--settings-muted); font-size: 13px; line-height: 1.7; }
+.settings-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.settings-system .settings-row { gap: 24px; min-width: 0; padding: 22px 0; border-bottom: 1px solid var(--settings-line); }
+.settings-system .settings-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.settings-system .settings-row > :first-child { flex: 1; min-width: 0; margin-right: 0; overflow-wrap: anywhere; }
+.settings-system .settings-row > :last-child { flex-shrink: 1; min-width: 0; max-width: 52%; }
+.settings-panel .text-zinc-500, .settings-panel .text-foreground-500 { color: var(--settings-muted); }
+.settings-panel [data-slot="input-wrapper"], .settings-panel [data-slot="trigger"], .settings-popover [data-slot="input-wrapper"] { min-height: 40px; border: 1px solid var(--settings-line); border-radius: 10px; background: var(--settings-raised); box-shadow: none; }
+.settings-panel [data-slot="input-wrapper"]:hover, .settings-panel [data-slot="trigger"]:hover { border-color: var(--settings-muted); }
+.settings-panel [data-slot="input-wrapper"]:focus-within, .settings-panel [data-slot="trigger"]:focus-visible { border-color: var(--settings-accent); }
+.settings-panel [data-invalid="true"] [data-slot="input-wrapper"] { border-color: hsl(var(--heroui-danger)); }
+.settings-panel [data-slot="input"], .settings-panel [data-slot="value"] { color: var(--settings-text); font-size: 13px; }
+.settings-panel [data-slot="input"]::placeholder { color: var(--settings-placeholder); }
+.settings-panel [role="tablist"] { max-width: 100%; padding: 4px; border: 1px solid var(--settings-line); border-radius: 12px; background: var(--settings-raised); }
+.settings-panel [role="tab"] { min-height: 32px; color: var(--settings-muted); }
+.settings-panel [role="tab"][aria-selected="true"] { color: var(--settings-text); }
+.settings-panel [role="tab"] [data-slot="cursor"] { border-radius: 8px; background: var(--settings-surface); box-shadow: none; }
+.settings-panel input[type="checkbox"], .settings-panel input[type="radio"] { accent-color: var(--settings-accent); }
+.settings-button, .settings-panel .settings-button, .settings-update-action > button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--settings-line); border-radius: 10px; background: var(--settings-raised); color: var(--settings-text); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color 140ms, border-color 140ms; }
+.settings-button:hover, .settings-update-action > button:hover { border-color: var(--settings-muted); background: var(--settings-stage); }
+.settings-button:disabled { opacity: .5; }
+.settings-page button:disabled, .settings-page select:disabled { cursor: not-allowed; }
+.settings-page :is(button, select, input):focus-visible, .settings-shortcut-scroll:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 3px; }
+.settings-popover { border: 1px solid var(--settings-line); border-radius: 12px; background: var(--settings-surface); box-shadow: var(--settings-shadow); }
+.settings-popover [role="option"] { font-size: 13px; }
+.settings-popover [role="option"]:not([aria-selected="true"])[data-hover="true"], .settings-popover [role="option"]:not([aria-selected="true"])[data-focus="true"] { background: var(--settings-raised); }
+.settings-color-options { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
+.settings-color-card { max-width: 100%; overflow: hidden; border-color: var(--settings-line); border-radius: 10px; background: var(--settings-raised); color: var(--settings-text); box-shadow: none; }
+.settings-path-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.settings-path-control > :first-child { flex: 1; min-width: 0; }
+.settings-path-control > button { flex-shrink: 0; }
+
+.settings-menu-groups { display: flex; flex-direction: column; margin-top: 24px; }
+.settings-menu-group { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; padding: 24px 0; border-top: 1px solid var(--settings-line); }
+.settings-menu-group > :first-child { color: var(--settings-muted); font-size: 13px; }
+.settings-menu-group > :last-child { max-width: none; min-width: 0; }
+.settings-menu-group [role="group"] > [data-slot="wrapper"] { gap: 18px 28px; }
+.settings-menu-group label { min-width: 0; max-width: 100%; }
+.settings-menu-group [data-slot="label"] { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+.settings-shortcut-scroll { margin-top: 24px; overflow-x: auto; }
+.settings-shortcut-columns { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(180px, 240px) minmax(180px, 240px); min-width: 600px; gap: 24px; }
+.settings-shortcut-heading { padding: 0 0 14px; color: var(--settings-muted); font-size: 13px; }
+.settings-shortcut-row { align-items: start; padding: 14px 0; border-top: 1px solid var(--settings-line); }
+.settings-shortcut-row > :first-child { padding-top: 9px; font-size: 14px; }
+.settings-shortcut-row input { font-family: "Cascadia Mono", Consolas, monospace; }
+.settings-shortcut-cell { min-width: 0; }
+.settings-shortcut-mobile-label { display: none; }
+.settings-shortcut-empty { color: var(--settings-muted); }
+.settings-shortcut-footer { display: flex; justify-content: flex-end; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--settings-line); }
+
+.settings-proxy { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.settings-proxy-fields { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 720px; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--settings-line); }
+.settings-proxy-fields > :first-child { max-width: 100%; }
+.settings-proxy-fields [data-slot="label"] { color: var(--settings-muted); font-size: 13px; }
+.settings-proxy-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.settings-proxy-row > * { min-width: 0; }
+.settings-audio-controls { display: flex; align-items: flex-end; gap: 16px; margin: 28px 0 20px; padding-top: 24px; border-top: 1px solid var(--settings-line); }
+.settings-native-field { display: flex; flex: 1; flex-direction: column; gap: 8px; max-width: 480px; min-width: 0; color: var(--settings-muted); font-size: 13px; }
+.settings-native-field select { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--settings-line); border-radius: 10px; background: var(--settings-raised); color: var(--settings-text); text-overflow: ellipsis; }
+.settings-note { margin: 20px 0 0; color: var(--settings-muted); font-size: 13px; line-height: 1.7; }
+.settings-audio > [role="status"] { margin-top: 20px; }
+.settings-system [aria-label="配置导入导出"] { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--settings-line); }
+.settings-system [aria-label="配置导入导出"] > p { margin-bottom: 16px; color: var(--settings-muted); font-size: 13px; line-height: 1.7; }
+.settings-system [aria-label="配置导入预览"] { min-width: 0; margin-top: 20px; padding: 20px; border: 1px solid var(--settings-line); border-radius: 12px; background: var(--settings-raised); }
+.settings-system [aria-label="配置导入预览"] pre { max-height: 320px; overflow: auto; margin: 16px 0; font-size: 12px; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.settings-system [aria-label="配置导入导出"] > [role="alert"] { color: hsl(var(--heroui-danger)); }
+
+@keyframes settings-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@container settings-page (max-width: 900px) {
+  .settings-page-content { padding: 24px 20px 64px; }
+  .settings-system .settings-row { align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+  .settings-system .settings-row > :first-child { flex-basis: 100%; }
+  .settings-system .settings-row > :last-child { max-width: 100%; }
+  .settings-menu-group { grid-template-columns: 1fr; gap: 18px; }
+}
+@container settings-page (max-width: 640px) {
+  .settings-page-content { padding: 20px 16px 48px; }
+  .settings-page h1 { font-size: 30px; }
+  .settings-page .settings-main-tabs { gap: 20px; }
+  .settings-panel { padding: 22px 20px; border-radius: 18px; }
+  .settings-panel h2 { font-size: 22px; }
+  .settings-audio-controls { flex-direction: column; align-items: stretch; }
+  .settings-proxy-row { grid-template-columns: 1fr; }
+  .settings-shortcut-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; gap: 14px; }
+  .settings-shortcut-heading { display: none; }
+  .settings-shortcut-row > :first-child { grid-column: 1 / -1; padding-top: 0; }
+  .settings-shortcut-mobile-label { display: block; margin-bottom: 8px; color: var(--settings-muted); font-size: 12px; }
+  .settings-shortcut-footer { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .settings-panel { animation: none; } }

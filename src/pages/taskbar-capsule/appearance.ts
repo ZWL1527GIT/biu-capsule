@@ -1,5 +1,5 @@
-import { defaultTaskbarLayout, defaultTaskbarWidth, validTaskbarLayout, validTaskbarWidth } from "@shared/taskbar-layout";
-import { useEffect, useRef, useState } from "react";
+import { defaultTaskbarColour, defaultTaskbarMaterial, defaultTaskbarOptions, defaultTaskbarMotion, validTaskbarMotion, defaultTaskbarLayout, defaultTaskbarWidth, validTaskbarLayout, validTaskbarWidth } from "@shared/taskbar-layout";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const defaultAppearance = { background: "#202127", foreground: "#f5f5f7", opacity: 100 };
 const appearanceKey = "biu-capsule-appearance";
@@ -50,14 +50,15 @@ const materialKey = "biu-taskbar-material";
 const taskbarColourKey = "biu-taskbar-lyric-colour";
 const isTaskbarColour = (value: string | null) => /^#[0-9a-f]{6}$/i.test(value ?? "");
 const readTaskbarColour = () => {
-  try { const value = localStorage.getItem(taskbarColourKey); return value && isTaskbarColour(value) ? value : "auto"; }
-  catch { return "auto"; }
+  try { const value = localStorage.getItem(taskbarColourKey); return value === "auto" || (value && isTaskbarColour(value)) ? value : defaultTaskbarColour; }
+  catch { return defaultTaskbarColour; }
 };
 const readMaterial = (): TaskbarMaterial => {
-  try { const saved = localStorage.getItem(materialKey); return saved === "solid" || saved === "transparent" ? saved : "translucent"; }
-  catch { return "transparent"; }
+  try { const saved = localStorage.getItem(materialKey); return saved === "solid" || saved === "transparent" || saved === "translucent" ? saved : defaultTaskbarMaterial; }
+  catch { return defaultTaskbarMaterial; }
 };
 export type TaskbarSize = 12 | 13 | 14;
+const motionKey = "biu-taskbar-motion";
 const layoutKey = "biu-taskbar-layout";
 function readLayout() {
   try {
@@ -71,17 +72,27 @@ function readTaskbarOptions() {
   try {
     const width = Number(localStorage.getItem("biu-taskbar-width"));
     const size = Number(localStorage.getItem("biu-taskbar-font-size"));
+    const motion = localStorage.getItem(motionKey);
     return {
       layout: readLayout(),
+      motion: validTaskbarMotion(motion) ? motion : defaultTaskbarMotion,
       width: validTaskbarWidth(width) ? width : defaultTaskbarWidth,
-      size: (size === 12 || size === 14 ? size : 13) as TaskbarSize,
+      size: (size === 12 || size === 13 || size === 14 ? size : defaultTaskbarOptions.size) as TaskbarSize,
       coverTint: localStorage.getItem("biu-taskbar-cover-tint") !== "false",
-      spectrum: localStorage.getItem("biu-taskbar-spectrum-visible") !== "false",
+      spectrum: localStorage.getItem("biu-taskbar-spectrum-visible") === "true",
     };
-  } catch { return { layout: defaultTaskbarLayout, width: defaultTaskbarWidth, size: 13 as TaskbarSize, spectrum: true, coverTint: true }; }
+  } catch { return { ...defaultTaskbarOptions, size: defaultTaskbarOptions.size as TaskbarSize }; }
 }
 
+const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
+const observeMotion = (notify: () => void) => {
+  reducedMotion?.addEventListener("change", notify);
+  return () => reducedMotion?.removeEventListener("change", notify);
+};
+const prefersReducedMotion = () => Boolean(reducedMotion?.matches);
+
 export function useTaskbarMaterial() {
+  const reduced = useSyncExternalStore(observeMotion, prefersReducedMotion, () => true);
   const [options, setOptions] = useState(readTaskbarOptions);
   const [material, setMaterial] = useState(readMaterial);
   const [colour, setColour] = useState(readTaskbarColour);
@@ -106,6 +117,7 @@ export function useTaskbarMaterial() {
   const changeOptions = (patch: Partial<typeof options>) => {
     setOptions(previous => ({ ...previous, ...patch }));
     try {
+      if (validTaskbarMotion(patch.motion)) localStorage.setItem(motionKey, patch.motion);
       if (validTaskbarLayout(patch.layout)) localStorage.setItem(layoutKey, JSON.stringify(patch.layout));
       if (validTaskbarWidth(patch.width)) localStorage.setItem("biu-taskbar-width", String(patch.width));
       if (patch.size !== undefined) localStorage.setItem("biu-taskbar-font-size", String(patch.size));
@@ -114,10 +126,16 @@ export function useTaskbarMaterial() {
       bus.current?.postMessage(null);
     } catch { /* Keep this window usable without storage. */ }
   };
-  return { material, colour, options, changeOptions, changeColour, changeMaterial: (next: TaskbarMaterial) => {
+  const motion = reduced ? "still" as const : options.motion;
+  const changeMaterial = (next: TaskbarMaterial) => {
     setMaterial(next);
     try { localStorage.setItem(materialKey, next); bus.current?.postMessage(null); }
     catch { /* Do not prevent the current session's selection. */ }
+  };
+  return { material, colour, options, motion, changeOptions, changeColour, changeMaterial, resetTaskbar: () => {
+    changeMaterial(defaultTaskbarMaterial);
+    changeColour(defaultTaskbarColour);
+    changeOptions(defaultTaskbarOptions);
   } };
 }
 

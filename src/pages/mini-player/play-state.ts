@@ -5,6 +5,7 @@ import type { LyricTrack } from "@/components/current-lyric";
 
 interface State {
   isPlaying: boolean;
+  rate?: number;
   isSingle: boolean;
   title?: string;
   artist?: string;
@@ -17,15 +18,18 @@ interface State {
   lyricTrack?: LyricTrack;
 }
 
-interface Action {
+interface CompanionStore extends State {
+  hasSnapshot: boolean;
   update: (state: State) => void;
 }
 
-export const usePlayState = create<State & Action>(set => ({
+export const usePlayState = create<CompanionStore>(set => ({
+  hasSnapshot: false,
   isPlaying: false,
+  rate: 1,
   isSingle: false,
   duration: 0,
   volume: 0.75,
   isMuted: false,
-  update: state => set(state),
+  update: state => set({ ...state, hasSnapshot: true }),
 }));

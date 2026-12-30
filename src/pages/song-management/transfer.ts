@@ -154,8 +154,9 @@ export function downloadPlaylist(text: string, name?: string) {
 }
 
 export function planPlaylist(songs: PortableSong[], list: PlayData[], localFiles: LocalMusicItem[]) {
-  const byVideo = new Map<string, Set<string | undefined>>();
-  const byAudio = new Set<number>();
+  // A missing value marks an addition already planned in this import, not an existing queue row.
+  const byVideo = new Map<string, Map<string | undefined, PlayData | undefined>>();
+  const byAudio = new Map<number, PlayData | undefined>();
   const byId = new Set(list.map(item => item.id));
   const findLocal = new Map<string, Map<string, LocalMusicItem>>();
   const key = (name: string, size: number) => `${normalizedName(name)}|${size}`;
@@ -167,14 +168,16 @@ export function planPlaylist(songs: PortableSong[], list: PlayData[], localFiles
   for (const item of list) {
     if (item.source === "local") continue;
     if (item.type === "mv" && item.bvid) {
-      if (!byVideo.has(item.bvid)) byVideo.set(item.bvid, new Set());
-      byVideo.get(item.bvid)!.add(item.cid);
-    } else if (item.sid !== undefined) byAudio.add(item.sid);
+      if (!byVideo.has(item.bvid)) byVideo.set(item.bvid, new Map());
+      const parts = byVideo.get(item.bvid)!;
+      if (!parts.has(item.cid)) parts.set(item.cid, item);
+    } else if (item.sid !== undefined && !byAudio.has(item.sid)) byAudio.set(item.sid, item);
   }
   const additions: PlayData[] = [];
   const updates = new Map<string, PlayData>();
   const repairMetadata = (song: PortableSong, existing?: PlayData) => {
     if (!existing) return;
+    existing = updates.get(existing.id) ?? existing;
     const publicFields = metadata(song as unknown as Record<string, unknown>);
     const patch: Partial<PlayData> = {};
     for (const [key, value] of Object.entries(publicFields)) {
@@ -210,19 +213,14 @@ export function planPlaylist(songs: PortableSong[], list: PlayData[], localFiles
         duration: file.duration,
       });
     } else if (song.kind === "video") {
-      if (!byVideo.has(song.bvid)) byVideo.set(song.bvid, new Set());
+      if (!byVideo.has(song.bvid)) byVideo.set(song.bvid, new Map());
       const parts = byVideo.get(song.bvid)!;
       if (parts.has(song.cid)) {
         duplicate++;
-        repairMetadata(
-          song,
-          list.find(
-            item => item.source !== "local" && item.type === "mv" && item.bvid === song.bvid && item.cid === song.cid,
-          ),
-        );
+        repairMetadata(song, parts.get(song.cid));
         continue;
       }
-      parts.add(song.cid);
+      parts.set(song.cid, undefined);
       additions.push({
         id: `import:video:${song.bvid}:${song.cid ?? "first"}`,
         ...metadata(song as unknown as Record<string, unknown>),
@@ -235,13 +233,10 @@ export function planPlaylist(songs: PortableSong[], list: PlayData[], localFiles
     } else {
       if (byAudio.has(song.sid)) {
         duplicate++;
-        repairMetadata(
-          song,
-          list.find(item => item.source !== "local" && item.sid === song.sid),
-        );
+        repairMetadata(song, byAudio.get(song.sid));
         continue;
       }
-      byAudio.add(song.sid);
+      byAudio.set(song.sid, undefined);
       additions.push({
         id: `import:audio:${song.sid}`,
         ...metadata(song as unknown as Record<string, unknown>),

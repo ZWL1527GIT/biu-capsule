@@ -1,6 +1,7 @@
-import { useEffect, useState, useRef, type CSSProperties, type ReactNode, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, type CSSProperties, type ReactNode, type PointerEvent } from "react";
 import "./style.css";
-import { useCapsuleAppearance, useCapsuleClickThrough } from "./appearance";
+import { useCapsuleAppearance, useCapsuleClickThrough, useTaskbarMaterial } from "./appearance";
+import { waitForFold } from "./fold";
 
 export interface CapsuleViewProps {
   onDrag?: (phase: "start" | "move" | "end", dx: number, dy: number, resize?: boolean) => void;
@@ -35,6 +36,8 @@ export function CapsuleView({
   onClose,
 }: CapsuleViewProps) {
   const {fontSize, appearance, changeFont, changeAppearance, reset} = useCapsuleAppearance();
+  const { motion } = useTaskbarMaterial();
+  const shell = useRef<HTMLDivElement>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [width, setWidth] = useState(window.innerWidth);
   useEffect(() => {
@@ -75,21 +78,28 @@ export function CapsuleView({
     return () => clearTimeout(timer);
   }, []);
   const [upperRowsPresent, setUpperRowsPresent] = useState(true);
-  useEffect(() => {
-    // Keep the native window until the fade has completed, then remove its hit area.
-    if (expanded) { setUpperRowsPresent(true); onDetailsChange?.(true); return; }
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    const timer = setTimeout(() => { setUpperRowsPresent(false); onDetailsChange?.(false); }, reduced ? 0 : 285);
-    return () => clearTimeout(timer);
-  }, [expanded, onDetailsChange]);
+  useLayoutEffect(() => {
+    if (expanded) {
+      setUpperRowsPresent(true);
+      onDetailsChange?.(true);
+      return;
+    }
+    if (!shell.current) return;
+    // Keep the 122 DIP window until the last visible part has folded.
+    return waitForFold(shell.current, motion === "still" || clickThrough ? 0 : 285, () => {
+      setUpperRowsPresent(false);
+      onDetailsChange?.(false);
+    });
+  }, [expanded, onDetailsChange, motion, clickThrough]);
   return (
-    <section className="taskbar-capsule window-drag" data-expanded={expanded} data-click-through={clickThrough} tabIndex={clickThrough ? -1 : 0} style={{ "--capsule-lyric-size": `${effectiveFont}px`, "--capsule-bg": appearance.background, "--capsule-fg": appearance.foreground, "--capsule-alpha": `${appearance.opacity}%` } as CSSProperties}
+    <section className="taskbar-capsule window-drag" data-motion={motion} data-expanded={expanded} data-click-through={clickThrough} tabIndex={clickThrough ? -1 : 0} style={{ "--capsule-lyric-size": `${effectiveFont}px`, "--capsule-bg": appearance.background, "--capsule-fg": appearance.foreground, "--capsule-alpha": `${appearance.opacity}%` } as CSSProperties}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onPointerDownCapture={() => { keyboard.current = false; setFocused(false); }}
       onKeyDownCapture={() => { keyboard.current = true; setFocused(true); }}
       onFocusCapture={() => setFocused(keyboard.current)}
       onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setFocused(false); }} aria-label="任务栏边缘播放器">
+      <div ref={shell} className="taskbar-capsule-shell" aria-hidden="true" />
       <button type="button" className="taskbar-capsule-compact-play window-no-drag"
         aria-label={isPlaying ? "\u5c01\u9762\uff1a\u6682\u505c" : "\u5c01\u9762\uff1a\u64ad\u653e"} title={title} aria-disabled={!title}
         onClick={() => { if (title) onTogglePlay(); }}>
@@ -156,7 +166,9 @@ export function CapsuleView({
           onPointerCancel={event => drag(event, "end")}>↔</button>}
         <div className="taskbar-capsule-lyric window-no-drag"><span className="taskbar-capsule-text">{title ? lyric ?? title : <span className="taskbar-capsule-fallback">暂无播放内容</span>}</span></div>
       </div>
-      {expanded && progress}
+      {upperRowsPresent && progress && (
+        <div className="taskbar-capsule-progress-row window-no-drag" inert={!expanded}>{progress}</div>
+      )}
     </section>
   );
 }

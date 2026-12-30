@@ -15,7 +15,7 @@ describe('focus mode', () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-  const button = (text: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === text)!;
+  const button = (text: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === text || b.getAttribute('aria-label') === text)!;
   it('offers 28 unique original scenes across seven geometry families', () => {
     expect(FOCUS_SCENES).toHaveLength(28);
     expect(new Set(FOCUS_SCENES.map(x => x.id)).size).toBe(28);

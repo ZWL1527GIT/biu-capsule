@@ -11,6 +11,11 @@ export const formatUrlProtocol = (url?: string) => {
   return url;
 };
 
+export const formatImageUrl = (src?: string, params?: string) => {
+  const url = formatUrlProtocol(src);
+  return params && url?.includes("/bfs/") && !url.includes("@") ? `${url}@${params}` : url;
+};
+
 const getBiliVideoLink = (data: { type: "mv" | "audio"; bvid?: string; sid?: string | number; pageIndex?: number }) => {
   return `https://www.bilibili.com/${data?.type === "mv" ? `video/${data?.bvid}${(data.pageIndex ?? 0) > 1 ? `?p=${data.pageIndex}` : ""}` : `audio/au${data?.sid}`}`;
 };

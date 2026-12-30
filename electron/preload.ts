@@ -188,8 +188,15 @@ const api: ElectronAPI = {
     ipcRenderer.on("window:taskbar-theme", listener);
     return () => ipcRenderer.removeListener("window:taskbar-theme", listener);
   },
-  onTaskbarPanelDismiss: (callback: () => void) => {
-    const listener = () => callback();
+  onTaskbarPanelState: callback => {
+    const listener = (_: unknown, expanded: boolean, edge: "top" | "bottom") => callback(expanded, edge);
+    ipcRenderer.on("window:taskbar-panel-state", listener);
+    return () => ipcRenderer.removeListener("window:taskbar-panel-state", listener);
+  },
+  taskbarPanelClose: (...args) => ipcRenderer.send(channel.window.taskbarPanelClose, ...args),
+  taskbarPanelScrubbing: active => ipcRenderer.send(channel.window.taskbarPanelScrubbing, active),
+  onTaskbarPanelDismiss: callback => {
+    const listener = (_: unknown, closing: boolean, closeId: number) => callback(closing, closeId);
     ipcRenderer.on("window:taskbar-panel-dismiss", listener);
     return () => ipcRenderer.removeListener("window:taskbar-panel-dismiss", listener);
   },

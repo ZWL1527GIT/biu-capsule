@@ -1,4 +1,4 @@
-import { defaultTaskbarWidth } from "../../shared/taskbar-layout";
+import { defaultTaskbarWidth, taskbarPanelPlacement } from "../../shared/taskbar-layout";
 import { taskbarGap } from "./taskbar-gap";
 import { watchTaskbar } from "./taskbar-probe";
 import { BrowserWindow, Menu, nativeTheme, screen } from "electron";
@@ -21,36 +21,80 @@ export function setTaskbarWidth(width: number) {
   preferredWidth = width;
 }
 
-let panel: BrowserWindow | undefined;
-const closingPanels = new WeakSet<BrowserWindow>();
+type TaskbarPanel = {
+  popup: BrowserWindow;
+  anchor: BrowserWindow;
+  bottom: boolean;
+  outsideSince: number;
+  scrubbing: boolean;
+  closeId: number;
+  deadline?: ReturnType<typeof setTimeout>;
+};
+let panel: TaskbarPanel | undefined;
+
+export function setPanelScrubbing(sender: Electron.WebContents, active: boolean) {
+  if (!panel || panel.deadline || panel.popup.isDestroyed() || sender !== panel.popup.webContents) return;
+  panel.scrubbing = active;
+  panel.outsideSince = 0;
+}
+
+// A reused popup can already be closing again when an earlier finish arrives.
+export function panelCloseRequest(sender: Electron.WebContents, phase: unknown, closeId: unknown) {
+  if (!panel || panel.popup.isDestroyed() || sender !== panel.popup.webContents) return;
+  if (phase === "start") collapsePanel(panel);
+  else if (phase === "finish" && panel.deadline && closeId === panel.closeId) panel.popup.destroy();
+}
 
 // Only user-initiated dismissals animate. Loss of a verified slot must hide immediately.
-function collapsePanel(popup: BrowserWindow) {
-  if (popup.isDestroyed() || closingPanels.has(popup)) return;
+function collapsePanel(current: TaskbarPanel) {
+  const { popup, anchor, bottom } = current;
+  if (panel !== current || popup.isDestroyed() || current.deadline) return;
   if (!popup.isVisible() || popup.webContents.isDestroyed()) { popup.destroy(); return; }
-  closingPanels.add(popup);
-  popup.webContents.send("window:taskbar-panel-dismiss");
-  const deadline = setTimeout(() => { if (!popup.isDestroyed()) popup.destroy(); }, 300);
-  popup.once("closed", () => clearTimeout(deadline));
+  // The capsule's next click will reopen the panel as soon as the fold begins.
+  current.scrubbing = false;
+  const closeId = ++current.closeId;
+  current.deadline = setTimeout(() => {
+    if (current.deadline && current.closeId === closeId && !popup.isDestroyed()) popup.destroy();
+  }, 300);
+  popup.webContents.send("window:taskbar-panel-dismiss", true, closeId);
+  notifyPanel(anchor, false, bottom);
 }
 
 function dismissPanel() {
-  if (panel && !panel.isDestroyed()) panel.destroy();
+  if (panel && !panel.popup.isDestroyed()) panel.popup.destroy();
   panel = undefined;
 }
 
+function notifyPanel(anchor: BrowserWindow, expanded: boolean, bottom: boolean) {
+  if (!anchor.isDestroyed() && !anchor.webContents.isDestroyed()) {
+    anchor.webContents.send("window:taskbar-panel-state", expanded, bottom ? "bottom" : "top");
+  }
+}
+
 export function toggleTaskbarPanel(anchor: BrowserWindow) {
-  if (panel && !panel.isDestroyed()) { collapsePanel(panel); return; }
+  if (panel && !panel.popup.isDestroyed()) {
+    if (!panel.deadline) { collapsePanel(panel); return; }
+    const { popup, bottom } = panel;
+    if (panel.anchor === anchor && stateOfInline === "active" && anchor.isVisible() && popup.isVisible() && !popup.webContents.isDestroyed()) {
+      clearTimeout(panel.deadline);
+      panel.deadline = undefined;
+      panel.outsideSince = 0;
+      popup.webContents.send("window:taskbar-panel-dismiss", false, panel.closeId);
+      notifyPanel(anchor, true, bottom);
+      return;
+    }
+    dismissPanel();
+  }
   if (stateOfInline !== "active" || !anchor.isVisible()) return;
   const slot = anchor.getBounds();
   const area = screen.getDisplayMatching(slot).workArea;
-  const width = Math.min(364, area.width - 16);
-  const height = 264;
-  if (width < 300 || area.height < height + 16) return;
-  const x = Math.max(area.x + 8, Math.min(Math.round(slot.x + (slot.width - width) / 2), area.x + area.width - width - 8));
+  const placement = taskbarPanelPlacement(area.width, slot.x + 2 - area.x, slot.width - 4);
+  const { width, anchor: origin, slotCenter, slotWidth } = placement;
+  const height = Math.min(332, area.height - 16);
+  if (width < 300 || height < 264) return;
+  const x = area.x + placement.left;
   const bottom = slot.y >= area.y + area.height / 2;
   const y = bottom ? area.y + area.height - height - 8 : area.y + 8;
-  const origin = Math.round((slot.x + 20 - x) / width * 100);
 
   const popup = new BrowserWindow({
     title: "Biu · 正在播放", parent: anchor, x, y, width, height,
@@ -61,41 +105,55 @@ export function toggleTaskbarPanel(anchor: BrowserWindow) {
       contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: isDev,
     },
   });
-  panel = popup;
+  const current: TaskbarPanel = { popup, anchor, bottom, outsideSince: 0, scrubbing: false, closeId: 0 };
+  panel = current;
+  // A reload or renderer failure can interrupt a drag before its cleanup runs.
+  popup.webContents.on("did-start-loading", () => { current.scrubbing = false; });
+  popup.webContents.once("render-process-gone", () => { if (!popup.isDestroyed()) popup.destroy(); });
   popup.setAlwaysOnTop(true, "pop-up-menu");
   popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   popup.webContents.on("will-navigate", event => event.preventDefault());
   const syncTheme = () => {
     if (!popup.isDestroyed()) popup.webContents.send("window:taskbar-theme", nativeTheme.shouldUseDarkColorsForSystemIntegratedUI);
   };
-  let outsideSince = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
   popup.once("ready-to-show", () => {
-    if (panel !== popup || anchor.isDestroyed() || !anchor.isVisible() || stateOfInline !== "active") {
+    if (panel !== current || anchor.isDestroyed() || !anchor.isVisible() || stateOfInline !== "active") {
       popup.destroy();
       return;
     }
     syncTheme();
     popup.showInactive();
+    notifyPanel(anchor, true, bottom);
     // Allow the pointer to cross the gap between the taskbar and the panel.
     timer = setInterval(() => {
       if (anchor.isDestroyed() || !anchor.isVisible()) { popup.destroy(); return; }
+      // Pointer capture keeps the seek gesture alive beyond the window bounds.
+      if (current.scrubbing || current.deadline) return;
       const pointer = screen.getCursorScreenPoint();
       const over = [anchor.getBounds(), popup.getBounds()].some(rect =>
         pointer.x >= rect.x && pointer.x < rect.x + rect.width && pointer.y >= rect.y && pointer.y < rect.y + rect.height);
-      if (over) outsideSince = 0;
-      else if (!outsideSince) outsideSince = Date.now();
-      else if (Date.now() - outsideSince > 1100) collapsePanel(popup);
+      if (over) current.outsideSince = 0;
+      else if (!current.outsideSince) current.outsideSince = Date.now();
+      else if (Date.now() - current.outsideSince > 1100) collapsePanel(current);
     }, 180);
   });
   nativeTheme.on("updated", syncTheme);
   popup.once("closed", () => {
     clearInterval(timer);
+    clearTimeout(current.deadline);
     nativeTheme.removeListener("updated", syncTheme);
-    if (panel === popup) panel = undefined;
+    if (panel === current) {
+      panel = undefined;
+      if (!current.deadline) notifyPanel(anchor, false, bottom);
+    }
   });
   void popup.loadFile(path.resolve(directory, "../dist/web/index.html"), {
-    query: { panel: "1", edge: bottom ? "bottom" : "top", anchor: String(origin), taskbarDark: String(nativeTheme.shouldUseDarkColorsForSystemIntegratedUI) },
+    query: {
+      panel: "1", edge: bottom ? "bottom" : "top", anchor: String(origin),
+      slotCenter: String(slotCenter), slotWidth: String(slotWidth),
+      taskbarDark: String(nativeTheme.shouldUseDarkColorsForSystemIntegratedUI),
+    },
     hash: "taskbar-capsule",
   }).catch(() => { if (!popup.isDestroyed()) popup.destroy(); });
 }
@@ -245,7 +303,7 @@ function openDesktopCardMenu(window: BrowserWindow) {
 }
 
 export function restoreTaskbarInline(mainWindow: BrowserWindow) {
-  if (process.platform === "win32" && settings.get("taskbarInlineEnabled") && !getCompanion("taskbar-inline"))
+  if (process.platform === "win32" && settings.get("taskbarInlineEnabled", true) && !getCompanion("taskbar-inline"))
     toggleCompanion("taskbar-inline", mainWindow);
 }
 
@@ -323,6 +381,7 @@ export function toggleCompanion(kind: CompanionKind, mainWindow: BrowserWindow) 
       if (key!==previous) {
         hide();
         window.setBounds(bounds);
+        notifyPanel(window, false, bounds.y >= primary.workArea.y + primary.workArea.height / 2);
         previous=key;
       }
       // Windows can round or clamp window dimensions differently from the requested DIP rectangle.
